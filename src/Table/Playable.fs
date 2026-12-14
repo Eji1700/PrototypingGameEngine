@@ -235,6 +235,20 @@ module Playable =
 
         view, problems
 
+    /// The board a view draws for a seat, as a table sends it. In a browser the rows the game
+    /// steers by for that seat go inside it, to be tapped, so they are drawn with every board and
+    /// cannot be left behind by one; a terminal walks the same rows with its letters, and is sent
+    /// the board alone. `Steering` is handed the board exactly as it was drawn, as it asks to be.
+    let board game (view: View<_, _, _>) margins player model =
+        let drawn = view.Board margins player model
+
+        match view.Shown with
+        | AtATerminal -> drawn
+        | InABrowser ->
+            match game.Steering drawn margins player model with
+            | Some rows -> Page.steered drawn rows
+            | None -> drawn
+
     let recoloured palette game (view: View<_, _, _>) =
         game.Views palette
         |> List.tryFind (fun other -> other.Name = view.Name)

@@ -99,9 +99,11 @@ module Solo =
     let private boardFor solo (reading: Reading<_, _, _>) =
         reading.View.Board reading.Margins (active solo) solo.Model
 
-    let private screenFor solo (console, reading) =
+    // One seat and whoever is to play is at it, so a page is drawn the rows for the seat it is
+    // playing now, and the next board after a move draws the next seat's.
+    let private screenFor solo (console, reading: Reading<_, _, _>) =
         { To = console
-          Say = ToPlayer.Screen(boardFor solo reading) }
+          Say = ToPlayer.Screen(Playable.board solo.Game reading.View reading.Margins (active solo) solo.Model) }
 
     let board console solo =
         readingAt console solo |> Option.map (boardFor solo)

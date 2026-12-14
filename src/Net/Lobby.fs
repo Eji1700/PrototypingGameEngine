@@ -170,9 +170,12 @@ module Lobby =
 
     let private screenFor lobby (console, seat) =
         let text =
-            if not (everyoneHere lobby) then waitingAt lobby seat
-            elif stillSeated seat lobby then seat.View.Board seat.Margins seat.Player lobby.Model
-            else seat.View.Says "Your seat is no longer at this table."
+            if not (everyoneHere lobby) then
+                waitingAt lobby seat
+            elif stillSeated seat lobby then
+                Playable.board lobby.Game seat.View seat.Margins seat.Player lobby.Model
+            else
+                seat.View.Says "Your seat is no longer at this table."
 
         { To = console
           Say = ToPlayer.Screen text }
