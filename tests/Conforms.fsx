@@ -76,6 +76,31 @@ let posted (markup: string) =
     |> Seq.map (fun found -> Uri.UnescapeDataString found.Groups[1].Value)
     |> List.ofSeq
 
+/// What the client carried under `assets/` answers to: the plugins it registers, and the attributes
+/// it reads for itself while patching - `data-preserve-attr`, `data-ignore-morph` - which are no
+/// plugin's but are as much its vocabulary.
+let vocabulary =
+    let client =
+        IO.File.ReadAllText(IO.Path.Combine(__SOURCE_DIRECTORY__, "..", "assets", "datastar.js"))
+
+    [ @"p\(\{name:""([a-z-]+)"""; @"W\(""([a-z-]+)""\)" ]
+    |> List.collect (fun pattern ->
+        Regex.Matches(client, pattern)
+        |> Seq.map (fun found -> found.Groups[1].Value)
+        |> List.ofSeq)
+    |> Set.ofList
+
+/// The client attributes in some markup that the carried client would not know what to do with -
+/// each named by what it would have to be called there, `on` for `data-on:click__once`.
+let strange (markup: string) =
+    Regex.Matches(markup, @"\sdata-([a-zA-Z:._-]+)=")
+    |> Seq.map (fun found ->
+        let named = found.Groups[1].Value.Split("__")[0]
+        named.Split(':', 2)[0])
+    |> Seq.filter (vocabulary.Contains >> not)
+    |> Seq.distinct
+    |> List.ofSeq
+
 /// Every scene under this one, itself first, walking into whatever holds scenes. Matched case by
 /// case rather than with a wildcard, so a new kind of scene that holds others is a warning here
 /// rather than a walker that silently stops short of it.
@@ -811,6 +836,45 @@ let against (game: Playable<'Move, 'State, 'Notice>) seats (lines: string list) 
                           | Ok _ -> ()
                           | Error problem ->
                               yield $"{view.Name} at {where} has a button posting '{line}', which does not read: {problem}" ]
+
+    // What a seat at a table is actually sent is the board with the rows the game steers by drawn
+    // inside it, where it has any - so that is held to everything the board alone is: one element,
+    // patched by the board's id, every button on it posting a line the game reads.
+    report
+        "and the board a seat is sent, rows to tap and all, is one fragment whose every button posts a line the game reads"
+        []
+        [ for view in Playable.offered InABrowser palette game do
+              for where, model in states do
+                  for seat in places do
+                      let sent = Playable.board game view Margins.all seat model
+                      let name = $"{view.Name}: the board sent at {where}, for seat {PlayerId.value seat}"
+
+                      if not (parses sent) then
+                          yield $"{name} is not well-formed"
+                      elif patchedBy sent <> Page.Screen then
+                          yield $"{name} carries the id '{patchedBy sent}' where the page patches '{Page.Screen}'"
+
+                      for line in List.distinct (posted sent) do
+                          match Playable.read game line with
+                          | Ok Nothing -> yield $"{name} has a button that posts an empty line"
+                          | Ok _ -> ()
+                          | Error problem -> yield $"{name} has a button posting '{line}', which does not read: {problem}" ]
+
+    // An attribute the carried client does not read is a control that does nothing when pressed,
+    // and says nothing about it.
+    report
+        "and nothing on the page or anything sent to it asks the client for what it does not have"
+        []
+        (List.distinct
+            [ for markup in
+                  Page.page game.Page palette
+                  :: (fragments |> List.map (fun (_, _, markup) -> markup)) do
+                  yield! strange markup
+
+              for view in Playable.offered InABrowser palette game do
+                  for _, model in states do
+                      for seat in places do
+                          yield! strange (Playable.board game view Margins.all seat model) ])
 
 
     // --- the same table, with the players at different keyboards --------------------------------------------------

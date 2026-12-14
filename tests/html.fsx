@@ -55,40 +55,22 @@ report "and a place for what the game says without one" true (page.Contains $"id
 report "and carries the client rather than sending anybody off to fetch it" true (page.Contains Page.Client)
 
 
-let private client =
-    IO.File.ReadAllText(IO.Path.Combine(__SOURCE_DIRECTORY__, "..", "assets", "datastar.js"))
+report
+    "the carried client's own vocabulary can be read out of it"
+    true
+    (Set.count Conforms.vocabulary > 8
+     && Conforms.vocabulary.Contains "on"
+     && Conforms.vocabulary.Contains "preserve-attr")
 
-let private known =
-    Regex.Matches(client, @"p\(\{name:""([a-z-]+)""")
-    |> Seq.map (fun found -> found.Groups[1].Value)
-    |> Set.ofSeq
-
-
-report "the carried client's own vocabulary can be read out of it" true (Set.count known > 8 && known.Contains "on")
-
-let private pluginOf (attribute: string) =
-    let withoutData = attribute.Substring 5
-    let beforeMods = (withoutData.Split "__")[0]
-    (beforeMods.Split(':', 2))[0]
-
-let private attributes (markup: string) =
-    Regex.Matches(markup, @"\sdata-([a-zA-Z:._-]+)=")
-    |> Seq.map (fun found -> "data-" + found.Groups[1].Value)
-    |> List.ofSeq
-
-let private everywhere =
-    page :: (screens |> List.map (fun (_, _, markup) -> markup))
-    |> List.collect attributes
-
-report "the page and its screens do carry client attributes at all" true (List.length everywhere > 3)
+let private markups = page :: (screens |> List.map (fun (_, _, markup) -> markup))
 
 report
-    "and every one of them names a plugin the carried client registers"
-    []
-    (everywhere
-     |> List.map pluginOf
-     |> List.distinct
-     |> List.filter (known.Contains >> not))
+    "the page and its screens do carry client attributes at all"
+    true
+    (markups
+     |> List.sumBy (fun markup -> Regex.Matches(markup, @"\sdata-[a-zA-Z:._-]+=").Count) > 3)
+
+report "and every one of them is one the carried client knows" [] (markups |> List.collect Conforms.strange |> List.distinct)
 
 
 let private lines =
