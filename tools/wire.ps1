@@ -54,7 +54,7 @@ try {
     if ($Game) { $served += $Game }
     $served += @("host", "2", "--port", "$Port", "--code", $Code)
 
-    $table = Start-Process -PassThru -WindowStyle Hidden -FilePath "dotnet" -ArgumentList $served
+    $table = Start-Hidden "dotnet" $served
 
     Wait-ForPort $Port 120
 
@@ -118,7 +118,7 @@ try {
     if ($Game) { $housed += $Game }
     $housed += @("house", "--port", "$housePort", "--open")
 
-    $inn = Start-Process -PassThru -WindowStyle Hidden -FilePath "dotnet" -ArgumentList $housed
+    $inn = Start-Hidden "dotnet" $housed
     Wait-ForPort $housePort 120
 
     $dealt = Invoke-WebRequest "http://localhost:$housePort/open" -Method Post -Body @{ players = 2 } -UseBasicParsing -TimeoutSec 30
@@ -190,7 +190,7 @@ try {
     $filling += @("house", "--port", "$fillPort", "--open")
 
     try {
-        $filled = Start-Process -PassThru -WindowStyle Hidden -WorkingDirectory $box -FilePath "dotnet" -ArgumentList $filling
+        $filled = Start-Hidden "dotnet" $filling $box
         Wait-ForPort $fillPort 120
 
         Invoke-WebRequest "http://localhost:$fillPort/open" -Method Post -Body @{ players = 2 } -UseBasicParsing -TimeoutSec 30 | Out-Null
@@ -220,7 +220,7 @@ try {
         $kept = @(Get-ChildItem (Join-Path $box "logs") -Filter *.log -ErrorAction SilentlyContinue)
         Report "a house's table leaves a record behind it" ($kept.Count -ge 1) "the folder held $($kept.Count) records"
 
-        $again = Start-Process -PassThru -WindowStyle Hidden -WorkingDirectory $box -FilePath "dotnet" -ArgumentList ($filling + "--fill")
+        $again = Start-Hidden "dotnet" ($filling + "--fill") $box
         Wait-ForPort $fillPort 120
 
         $back = Invoke-WebRequest "http://localhost:$fillPort/" -UseBasicParsing -TimeoutSec 30
@@ -231,7 +231,7 @@ try {
         Stop-Started $again
         Start-Sleep -Seconds 1
 
-        $bare = Start-Process -PassThru -WindowStyle Hidden -WorkingDirectory $box -FilePath "dotnet" -ArgumentList $filling
+        $bare = Start-Hidden "dotnet" $filling $box
         Wait-ForPort $fillPort 120
 
         $empty = Invoke-WebRequest "http://localhost:$fillPort/" -UseBasicParsing -TimeoutSec 30

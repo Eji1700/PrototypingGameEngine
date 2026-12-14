@@ -89,6 +89,15 @@ function Close-Console($console) {
     if ($console.Heard) { Unregister-Event -SourceIdentifier $console.Heard.Name -ErrorAction SilentlyContinue }
 }
 
+# A program started in the background, with no window. Only Windows would open one, and
+# everywhere else Start-Process refuses -WindowStyle outright rather than ignoring it.
+function Start-Hidden($program, $arguments, $in) {
+    $options = @{ PassThru = $true; FilePath = $program; ArgumentList = $arguments }
+    if ($in) { $options.WorkingDirectory = $in }
+    if ($IsWindows) { $options.WindowStyle = "Hidden" }
+    Start-Process @options
+}
+
 # A process started with Start-Process, stopped if it is still going. Every script that starts one
 # had this line, with its own try and catch round it.
 function Stop-Started($started) {
