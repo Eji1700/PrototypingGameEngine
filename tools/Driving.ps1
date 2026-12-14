@@ -98,15 +98,18 @@ function Start-Hidden($program, $arguments, $in) {
     Start-Process @options
 }
 
-# A process started with Start-Process, stopped if it is still going. Every script that starts one
-# had this line, with its own try and catch round it.
+# A process started with Start-Process, stopped if it is still going, and everything it started
+# with it. `dotnet run` runs the program as a child, and on Linux stopping `dotnet` alone leaves
+# that child up and holding the port, so the next table started there is never the one answering.
 function Stop-Started($started) {
-    if ($started -and -not $started.HasExited) { try { Stop-Process -Id $started.Id -Force } catch {} }
+    if ($started -and -not $started.HasExited) {
+        try { $started.Kill($true); [void]$started.WaitForExit(10000) } catch {}
+    }
 }
 
-# By name, because `dotnet run` starts the program as a child that no handle here reaches - the
-# handle is `dotnet`'s. The names are the programs a script may have started: Proto for the
-# repository's own, and whichever published file a script was driving.
+# By name, for what no handle here reaches: a table an earlier run left standing. The names are
+# the programs a script may have started: Proto for the repository's own, and whichever published
+# file a script was driving.
 function Stop-Tables([string[]]$names = @("Proto")) {
     foreach ($name in $names) {
         Get-Process -Name $name -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
