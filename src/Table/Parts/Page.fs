@@ -91,8 +91,11 @@ module Page =
     let private posting (line: string) =
         Ds.onClick (Ds.post $"{Say}?line={Uri.EscapeDataString line}")
 
-    let types line caption =
-        Elem.button [ Attr.class' "types"; attr "title" line; posting line ] [ Text.enc caption ]
+    /// A button that sends `line`, carrying whatever else it is given as well: a scene's colour.
+    let typesWith extra line caption =
+        Elem.button ([ Attr.class' "types"; attr "title" line; posting line ] @ extra) [ Text.enc caption ]
+
+    let types line caption = typesWith [] line caption
 
 
     let screen content =
@@ -227,7 +230,9 @@ pre { margin: 0; white-space: pre-wrap; overflow-x: auto; }
   font: inherit; color: var(--edge); background: transparent; cursor: pointer;
   border: 1px solid var(--edge); border-radius: .25rem; padding: 0 .4rem;
 }
-.types:hover { color: var(--ground); background: var(--yours); border-color: var(--yours); }
+@media (hover: hover) {
+  .types:hover { color: var(--ground); background: var(--yours); border-color: var(--yours); }
+}
 
 .player, .entry { display: flex; gap: .6rem; align-items: baseline; }
 .player.yours .who { color: var(--yours); }
@@ -255,7 +260,7 @@ pre { margin: 0; white-space: pre-wrap; overflow-x: auto; }
 }
 .tile h3 { font-size: .7rem; font-weight: 600; margin: 0 0 .2rem; color: var(--edge); }
 .tile .types { width: 100%; height: 100%; border: none; background: transparent; }
-.tile:hover { border-color: var(--yours); }
+@media (hover: hover) { .tile:hover { border-color: var(--yours); } }
 .big { font-size: 2.2rem; font-weight: 700; line-height: 1; }
 
 /* A field: many small cells rather than a few big ones, one glyph each, laid out so that the

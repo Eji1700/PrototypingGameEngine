@@ -661,7 +661,7 @@ module Readers =
                        @ (body |> List.collect draw)) ]
             | Patch(_, tone, body) -> draw (Tile(None, tone, body))
             | Big text -> [ Elem.span (Attr.class' "big" :: toned text.Tone) [ Text.enc text.Text ] ]
-            | Does(caption, line, _) -> [ Page.types line caption ]
+            | Does(caption, line, tone) -> [ Page.typesWith (toned tone) line caption ]
             | Field(legend, rows) ->
                 let wide = widest rows
 

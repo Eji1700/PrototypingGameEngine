@@ -173,4 +173,13 @@ report "the page carries the button that asks the browser's permission" true (pa
 
 report "and the page's own script goes looking for it by that name" true (page |> mentions $"getElementById('{Page.Notify}')")
 
+
+// A cell that is pressed, as a map's hex is, keeps the colour its name is in at a terminal.
+let private pressed =
+    Readers.Pages.screen (Patch("a1", Tone.Slot "hill", [ Does("a1 hl", "where a1", Tone.Slot "hill") ]))
+
+report "a line to press is drawn in its own colour" true (pressed |> mentions "style=\"color: var(--hill)\">a1 hl</button>")
+
+report "and still sends its line" true (pressed |> mentions "where%20a1")
+
 finish ()
