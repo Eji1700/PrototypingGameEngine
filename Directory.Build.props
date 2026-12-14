@@ -28,7 +28,7 @@
     <FalcoMarkupVersion>1.4.0</FalcoMarkupVersion>
     <FalcoDatastarVersion>1.3.0</FalcoDatastarVersion>
     <SpectreConsoleVersion>0.51.1</SpectreConsoleVersion>
-    <SignalRClientVersion>10.0.10</SignalRClientVersion>
+    <SignalRClientVersion>10.0.16</SignalRClientVersion>
 
     <Product>PrototypingGameEngine</Product>
     <PackageTags>fsharp;game;turn-based;mvu</PackageTags>
