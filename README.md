@@ -252,6 +252,13 @@ boxes off the log shrinks to its last three lines. `sound` and `mute` are a four
 same kind. None of the four is part of the game: they reach neither the record nor the other
 players, and at a table over a network each console has its own.
 
+A game that offers rows to steer at its board has them drawn under the board in `html` as well,
+as things to tap rather than walk: a row that sends a line is a button, a row that opens a list
+opens it in place, a row that begins a line writes it into the box, and the page turn and the seal
+are buttons at the foot, the seal behind a second tap. Every one sends a line the game already
+reads, so a game played by taps writes the record one played by hand would, and the box is always
+there beneath them.
+
 ### Settings
 
 `settings` at the menu opens four pages — **audio**, whether the table rings when your turn comes
@@ -360,6 +367,10 @@ to whoever is to play, so it starts the moment it is opened and `undo` works. A 
 terminal can sit at one hosted table, and each is drawn its own board in its own view. The one
 piece of JavaScript is [Datastar](https://data-star.dev), committed under `assets/` and embedded
 in the program, so a table needs nothing fetched from anywhere.
+
+The rows a game steers by are drawn with every board, inside it, for the seat that board was drawn
+for — at `serve`, whoever is to play — and sized for a phone, so a game that has them can be
+played without a keyboard.
 
 ### A house
 
@@ -588,6 +599,7 @@ suite calls `Conforms.against` before anything else.
 | `properties` | invariants over games [FsCheck](https://fscheck.github.io/FsCheck/) deals and plays itself, shrunk to the shortest game that fails |
 | `rival` | machines sat opposite each other and played out: nothing refused, every turn passing, `hard` beating `easy` |
 | `view`, `html` | that no view shows a seat what it may not see, that the three say the same things, and that the page is well-formed with no control the game would refuse |
+| `steering` | rows built by hand, drawn in a browser: every control posting exactly its row's line, and only the seat they were drawn for given them |
 | `solo`, `lobby`, `house` | the three tables, as values: what a line does, who may sit, whose turn it is, what is swept |
 | `cli`, `reach` | the command line written and read back, and the door and addresses as values |
 | `counting` | every count in every game agreeing with its noun |

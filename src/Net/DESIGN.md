@@ -173,6 +173,13 @@ send, or the keep-alive falling due — sending `alive()` on the beat and otherw
 waiting: a `Piece` of html is patched into the page, a `Doing` runs a script. A line is `POST /say`,
 from the query for a button or a steering key and from the page's signals for the box.
 
+A board is sent as `Playable.board` draws it: the view's board, and for a seat in a browser where the
+game's `Steering` answers, `Page.panel` inside it — the rows as buttons that post their lines,
+lists as `<details>` the browser opens by itself, the seal behind a `<details>` of its own. One
+fragment, one id, so the rows can never be older than the board; `data-preserve-attr="open"` keeps
+a list somebody opened open through the next patch. `Lobby` draws each seat its own, `Solo` the seat
+to play, and a console at no seat is sent no board and so no rows.
+
 `Pages` holds one `Outgoing` per console, and `Outgoing` is bounded: at most 8 boards, the oldest
 let go, since each board replaces the last on the page, and never a script, since a nudge or a
 sound is not replaced by the next. A reload opens its second stream before the first has noticed,
