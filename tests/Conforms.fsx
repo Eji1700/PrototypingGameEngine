@@ -76,12 +76,26 @@ let posted (markup: string) =
     |> Seq.map (fun found -> Uri.UnescapeDataString found.Groups[1].Value)
     |> List.ofSeq
 
-/// What the client carried under `assets/` answers to: the plugins it registers, and the attributes
-/// it reads for itself while patching - `data-preserve-attr`, `data-ignore-morph` - which are no
-/// plugin's but are as much its vocabulary.
+/// What the client a page is served answers to: the plugins it registers, and the attributes it
+/// reads for itself while patching - `data-preserve-attr`, `data-ignore-morph` - which are no
+/// plugin's but are as much its vocabulary. A game holds itself to this file from a copy beside its
+/// packages, where there is no `assets/` but there is `Prototyping.Net` with the client embedded in
+/// it, the bytes a page is served; here, the engine is loaded as source and `assets/` is the client.
 let vocabulary =
+    let packaged =
+        try
+            match Reflection.Assembly.Load("Prototyping.Net").GetManifestResourceStream "datastar.js" with
+            | null -> None
+            | stream ->
+                use reader = new IO.StreamReader(stream)
+                Some(reader.ReadToEnd())
+        with :? IO.FileNotFoundException ->
+            None
+
     let client =
-        IO.File.ReadAllText(IO.Path.Combine(__SOURCE_DIRECTORY__, "..", "assets", "datastar.js"))
+        packaged
+        |> Option.defaultWith (fun () ->
+            IO.File.ReadAllText(IO.Path.Combine(__SOURCE_DIRECTORY__, "..", "assets", "datastar.js")))
 
     [ @"p\(\{name:""([a-z-]+)"""; @"W\(""([a-z-]+)""\)" ]
     |> List.collect (fun pattern ->
