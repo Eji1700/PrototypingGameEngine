@@ -88,12 +88,11 @@ module Page =
 
     let lines (text: string) = Elem.pre [] [ Text.enc text ]
 
+    let private posting (line: string) =
+        Ds.onClick (Ds.post $"{Say}?line={Uri.EscapeDataString line}")
+
     let types line caption =
-        Elem.button
-            [ Attr.class' "types"
-              attr "title" line
-              Ds.onClick (Ds.post $"{Say}?line={Uri.EscapeDataString line}") ]
-            [ Text.enc caption ]
+        Elem.button [ Attr.class' "types"; attr "title" line; posting line ] [ Text.enc caption ]
 
 
     let screen content =
@@ -104,6 +103,108 @@ module Page =
 
     let says (text: string) =
         aside [ Elem.div [ Attr.class' "said" ] [ Text.enc text ] ]
+
+
+    // --- the rows a game steers by, drawn to be tapped -------------------------------------------
+    //
+    // The same `Keys.Steered` a terminal walks with its letters, drawn as things to press, so that a
+    // phone can play without a keyboard. Every control sends a line the game already reads through
+    // the same `/say` a typed line goes by, so a game played by taps writes the record one played by
+    // hand would. The digits are left off: they are keys, and a page has none to give them.
+
+    /// The box a line is typed into, by the id a row that writes the beginning of a line focuses.
+    [<Literal>]
+    let Box = "typing"
+
+    /// The beginning of a line put in the box and the box focused, with nothing sent - the rest is
+    /// the player's to type. The text travels escaped as it would on an address, so nothing in it can
+    /// end the expression early.
+    let private writing (text: string) =
+        Ds.onClick $"$line = decodeURIComponent('{Uri.EscapeDataString text}'); document.getElementById('{Box}').focus()"
+
+    let private picked (row: Keys.Row) =
+        [ Elem.span [] [ Text.enc row.Says ]
+          if row.Does <> "" then quiet row.Does ]
+
+    let private turning line caption said =
+        Elem.button [ Attr.class' "turn"; attr "title" line; attr "aria-label" said; posting line ] [ Text.enc caption ]
+
+    /// One screen, and every screen its rows open, each one a `<details>` that the browser opens and
+    /// shuts by itself - walking down a list is nothing the table hears about. `where` is the way
+    /// down to it, which names each `<details>`: a board is patched in by morphing, and an id is what
+    /// keeps one that was open open, and keeps it to the row it was opened from.
+    let rec private listed heading (where: int list) (screen: Keys.Screen) =
+        let row at (row: Keys.Row) =
+            let pick =
+                match row.Pick with
+                | Keys.Sends line -> Elem.button [ Attr.class' "pick"; attr "title" line; posting line ] (picked row)
+                | Keys.Types text -> Elem.button [ Attr.class' "pick"; attr "title" $"{text}..."; writing text ] (picked row)
+                | Keys.Opens under ->
+                    let here = where @ [ at ]
+
+                    Elem.details
+                        [ Attr.id ("steer-" + (here |> List.map string |> String.concat "-"))
+                          attr "data-preserve-attr" "open" ]
+                        [ Elem.summary [ Attr.class' "pick" ] (picked row)
+                          Elem.div [ Attr.class' "under" ] (listed Elem.h3 here under) ]
+
+            Elem.li
+                []
+                [ match row.Turns with
+                  | Some turn ->
+                      turning (turn -1) "‹" "turn back"
+                      pick
+                      turning (turn 1) "›" "turn on"
+                  | None -> pick ]
+
+        [ heading [] [ Text.enc screen.Title ]
+          yield! screen.Prose |> List.map note
+          if not (List.isEmpty screen.Rows) then
+              Elem.ul [ Attr.class' "picks" ] (screen.Rows |> List.mapi row)
+          yield! screen.Note |> List.map note ]
+
+    /// A board's rows as a panel to tap. The page turn and the way out of the outermost screen go at
+    /// its foot, and the seal on its own beneath them, behind a second tap: a sealed turn cannot be
+    /// walked back, which is why a terminal asks before it sends one too. The seal's `<details>` is
+    /// let shut by every redraw on purpose - a yes is given to the board it was asked over.
+    let panel (steered: Keys.Steered) =
+        let foot =
+            [ match steered.Pages with
+              | Some turn ->
+                  turning (turn -1) "‹" "the page before"
+                  quiet "page"
+                  turning (turn 1) "›" "the page after"
+              | None -> ()
+              match steered.Screen.Backs with
+              | Some line -> Elem.button [ Attr.class' "pick leave"; attr "title" line; posting line ] [ Text.raw "back" ]
+              | None -> () ]
+
+        Elem.section
+            [ Attr.class' "steer" ]
+            [ yield! listed Elem.h2 [] steered.Screen
+              if not (List.isEmpty foot) then Elem.div [ Attr.class' "foot" ] foot
+              match steered.Seals with
+              | Some line ->
+                  Elem.details
+                      [ Attr.class' "seal" ]
+                      [ Elem.summary [ Attr.class' "pick" ] [ Text.raw "Seal the turn" ]
+                        note "A sealed turn cannot be walked back."
+                        Elem.button [ Attr.class' "pick"; attr "title" line; posting line ] [ Text.raw "seal it" ] ]
+              | None -> () ]
+
+    /// A board with its panel drawn inside it, after everything else, so the two are one fragment
+    /// patched in by one id and a panel can never outlive the board it was drawn for. A board in a
+    /// browser is one `main#screen` - `Conforms` holds every game's to it - so the panel goes in
+    /// before the last closing tag; anything else has it put on the end rather than lost.
+    let steered (board: string) (rows: Keys.Steered) =
+        let drawn = renderNode (panel rows)
+        let closing = "</main>"
+        let trimmed = board.TrimEnd()
+
+        if trimmed.EndsWith closing then
+            trimmed.Substring(0, trimmed.Length - closing.Length) + drawn + closing
+        else
+            board + drawn
 
 
     let private sheet =
@@ -165,6 +266,43 @@ pre { margin: 0; white-space: pre-wrap; overflow-x: auto; }
 .field .row { display: flex; white-space: pre; }
 .field .label, .field .legend { color: var(--edge); }
 .field .speck { display: inline-block; width: 1ch; text-align: center; }
+
+/* The rows a game steers by, to be tapped. Sized for a thumb rather than a pointer: every
+   control is a whole line wide and at least 44px tall, and what shows it was pressed is
+   :active, since a phone has nothing to hover with. */
+.steer { margin: 1.4rem 0 0; max-width: 60ch; }
+.steer h3 { font-size: .8rem; font-weight: 600; color: var(--edge); margin: 0 0 .4rem; }
+.steer .picks { list-style: none; margin: .6rem 0 0; padding: 0;
+                display: flex; flex-direction: column; gap: .4rem; }
+.steer .picks > li { display: flex; gap: .4rem; align-items: flex-start; }
+.steer .picks > li > .pick, .steer .picks > li > details { flex: 1; min-width: 0; }
+.steer .pick, .steer .turn {
+  font: inherit; color: var(--ink); background: var(--raised); cursor: pointer;
+  border: 1px solid var(--edge); border-radius: .4rem; min-height: 44px; padding: .55rem .8rem;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.steer .pick { display: flex; flex-wrap: wrap; gap: 0 .8rem; align-items: baseline;
+               width: 100%; text-align: left; }
+.steer .turn { min-width: 44px; padding: .55rem 0; text-align: center; }
+.steer summary { list-style: none; }
+.steer summary::-webkit-details-marker { display: none; }
+.steer summary::after { content: "+"; margin-left: auto; color: var(--edge); }
+.steer details[open] > summary::after { content: "-"; }
+.steer details[open] > summary { border-color: var(--yours); }
+.steer .under { margin: .4rem 0 0 .6rem; padding-left: .6rem; border-left: 1px solid var(--edge); }
+.steer .foot { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .6rem; }
+.steer .foot .leave { width: auto; margin-left: auto; }
+.steer .seal { margin-top: 1rem; }
+.steer .seal > summary { border-style: dashed; }
+.steer .seal > button { margin-top: .6rem; border-color: var(--yours); }
+.steer .pick:active, .steer .turn:active {
+  color: var(--ground); background: var(--yours); border-color: var(--yours);
+}
+.steer .pick:active .quiet { color: var(--ground); }
+.steer .pick:focus-visible, .steer .turn:focus-visible { outline: 2px solid var(--yours); outline-offset: 1px; }
+@media (hover: hover) {
+  .steer .pick:hover, .steer .turn:hover { border-color: var(--yours); }
+}
 
 #told {
   position: fixed; right: 1rem; bottom: 4.5rem; max-height: 60vh; width: min(60ch, 45vw);
@@ -385,7 +523,8 @@ pre { margin: 0; white-space: pre-wrap; overflow-x: auto; }
                         Elem.div
                             [ Attr.class' "prompt" ]
                             [ Elem.input
-                                  [ valued (Ds.bind "line")
+                                  [ Attr.id Box
+                                    valued (Ds.bind "line")
                                     Ds.onEvent ("keydown", $"evt.key === 'Enter' ? {Ds.post Say} : null")
                                     attr "autofocus" "autofocus"
                                     Attr.autocomplete "off"
