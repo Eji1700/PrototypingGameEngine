@@ -426,6 +426,18 @@ pre { margin: 0; white-space: pre-wrap; overflow-x: auto; }
               "asking.onclick=()=>Notification.requestPermission().then(()=>asking.remove());"
               "else asking.remove()" ]
 
+    /// A line pressed on what the table said answers it, so the card it was on goes. Whatever the
+    /// table says back - a refusal, the next question's answer - opens a card of its own, and a
+    /// line that only moves the game leaves the board to show that it did. Cleared a beat later
+    /// rather than at once, so the press has set off its post before its button leaves the page.
+    let private closing =
+        String.concat
+            ""
+            [ "addEventListener('click',e=>{"
+              $"const pressed=e.target.closest?e.target.closest('#{Told} .types'):null;"
+              $"if(pressed)setTimeout(()=>{{const said=document.getElementById('{Told}');"
+              "if(said)said.replaceChildren()})})" ]
+
     let private colours palette =
         let choosing (slot: Slot) =
             let holding = Palette.inSlot slot palette
@@ -538,6 +550,7 @@ pre { margin: 0; white-space: pre-wrap; overflow-x: auto; }
                         Elem.script [] [ Text.raw sounding ]
                         Elem.script [] [ Text.raw answering ]
                         Elem.script [] [ Text.raw holding ]
+                        Elem.script [] [ Text.raw closing ]
                         Elem.script [] [ Text.raw (steering shell.Keys) ] ] ]
         )
 
