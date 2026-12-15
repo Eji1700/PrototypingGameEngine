@@ -81,6 +81,8 @@ type Span = { Text: string; Tone: Tone }
 
 type Line = Span list
 
+/// One row of a `Walled` grid, set in by `Shift` halves of a cell. A `Blank` among its cells is a
+/// hole: every reader keeps its place and draws nothing in it, so a map need not be a rectangle.
 type Course = { Shift: int; Cells: Scene list }
 
 and Scene =

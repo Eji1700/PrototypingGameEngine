@@ -651,7 +651,7 @@ module Readers =
                                         []
                                     else
                                         [ Page.attr "style" $"margin-left: calc(var(--cell) * {row.Shift} / 2)" ]))
-                               (row.Cells |> List.collect draw))) ]
+                               (row.Cells |> List.collect walled))) ]
             | Tile(title, tone, body) ->
                 [ Elem.div
                       (Attr.class' "tile" :: styled "border-color" tone)
@@ -679,6 +679,14 @@ module Readers =
                             [ labelled "" [ Elem.span [ Attr.class' "legend" ] [ Text.enc legend ] ] ])
                        @ (rows
                           |> List.map (fun (name, specks) -> labelled name (specks |> List.map speck)))) ]
+
+        /// A cell of a grid. A blank one is a hole the size of a tile, kept and not drawn, as the
+        /// terminal keeps it: dropped, every cell after it in the row would slide across into the
+        /// place of the one before.
+        and private walled cell =
+            match cell with
+            | Blank -> [ Elem.div [ Attr.class' "tile hole" ] [] ]
+            | cell -> draw cell
 
         let screen scene = Page.screen (draw scene)
 

@@ -88,7 +88,9 @@ let private colouring = Regex(@"\u001b\[[0-9;]*m", RegexOptions.Compiled)
 /// A drawing with the colour taken back out, so that what is read is what a player reads.
 let uncoloured (text: string) = colouring.Replace(text, "")
 
-let private tags = Regex("<[^>]*>", RegexOptions.Compiled)
+/// A tag opens on a letter, a slash or a bang. A bare `<` is a board's own drawing - a way, an
+/// arrow - and taken for a tag it would swallow the board up to the next `>`.
+let private tags = Regex("</?[A-Za-z!][^>]*>", RegexOptions.Compiled)
 
 /// A drawing as its words alone - no colour and no markup - so a check reads the same thing off a
 /// terminal's board and a page's.

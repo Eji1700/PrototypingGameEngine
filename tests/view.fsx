@@ -359,6 +359,30 @@ report
 report "and in plain text it is nothing at all" "" (Readers.Plain.screen (Walled(3, [])))
 
 
+// A map with a hole in it. The blank has no walls of its own, and the cell after it is drawn in
+// the same column as the one above it, as a hole in a map is.
+let private holed =
+    let hex name = Patch(name, Tone.Quiet, [ Scene.says name ])
+
+    Readers.Plain.screen (
+        Walled(
+            3,
+            [ { Shift = 0; Cells = [ hex "a1"; hex "a2"; hex "a3" ] }
+              { Shift = 0; Cells = [ hex "b1"; Blank; hex "b3" ] } ]
+        )
+    )
+    |> fun text -> text.Split '\n' |> Array.map (fun line -> line.TrimEnd '\r')
+
+report
+    "a blank cell in a map keeps its place, so the cell after it stays under the one above"
+    ((holed |> Array.find (fun line -> line.Contains "a3")).IndexOf "a3")
+    ((holed |> Array.find (fun line -> line.Contains "b3")).IndexOf "b3")
+
+report "and its neighbours wall it in at the sides" "|b1 |   |b3 |" (holed |> Array.find (fun line -> line.Contains "b3"))
+
+report "but nothing walls it underneath" "+---+   +---+" (holed |> Array.findBack (fun line -> line.Trim() <> ""))
+
+
 // The two painters a rich view is drawn with each compile a regex when they are built. A game's
 // `Views` is `Readers.views scenes` and no more, so they are built once for the game rather than
 // once for every palette a table asks for - and a table asks every time somebody sits down. A

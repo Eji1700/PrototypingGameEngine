@@ -261,6 +261,7 @@ pre { margin: 0; white-space: pre-wrap; overflow-x: auto; }
 .tile h3 { font-size: .7rem; font-weight: 600; margin: 0 0 .2rem; color: var(--edge); }
 .tile .types { width: 100%; height: 100%; border: none; background: transparent; }
 @media (hover: hover) { .tile:hover { border-color: var(--yours); } }
+.grid .hole { visibility: hidden; }
 .big { font-size: 2.2rem; font-weight: 700; line-height: 1; }
 
 /* A field: many small cells rather than a few big ones, one glyph each, laid out so that the

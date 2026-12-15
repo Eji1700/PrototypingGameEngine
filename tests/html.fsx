@@ -182,4 +182,22 @@ report "a line to press is drawn in its own colour" true (pressed |> mentions "s
 
 report "and still sends its line" true (pressed |> mentions "where%20a1")
 
+
+// A map with a hole in a row: the blank keeps its place, so the cell after it stays in its column.
+let private holed =
+    Readers.Pages.screen (
+        Walled(
+            3,
+            [ { Shift = 0
+                Cells = [ Patch("a1", Tone.Quiet, [ Scene.says "a1" ]); Blank; Patch("a3", Tone.Quiet, [ Scene.says "a3" ]) ] } ]
+        )
+    )
+
+report
+    "a blank cell in a grid is a hidden tile in its place, not nothing"
+    [ "a1"; "hole"; "a3" ]
+    (Regex.Matches(holed, "tile hole|>a\\d<") |> Seq.map (fun found -> found.Value.Trim('>', '<').Replace("tile ", "")) |> List.ofSeq)
+
+report "and the page's stylesheet hides it" true (page |> mentions ".grid .hole { visibility: hidden; }")
+
 finish ()
