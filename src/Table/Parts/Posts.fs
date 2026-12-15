@@ -43,6 +43,10 @@ module Sound =
 
 /// Qualified, because three of these are words the table uses elsewhere: a `Told` is also what the
 /// engine calls a notice, a `Screen` is also a menu, and a `Seated` is also a machine at a seat.
+///
+/// `Heeded` goes to the console whose line moved the game, however it was sent. What the table had
+/// told it was the answer to an earlier line, and a page that keeps that beside the new board shows
+/// a card about a game that has since moved on. A terminal has scrolled it away already.
 [<RequireQualifiedAccess>]
 type ToPlayer =
     | Seated of seat: int * token: string
@@ -52,5 +56,6 @@ type ToPlayer =
     | GotUp of said: string
     | Nudged
     | Rang of Sound
+    | Heeded
 
 type Post = { To: string; Say: ToPlayer }

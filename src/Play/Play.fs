@@ -41,7 +41,8 @@ let private tell rings posts =
             | ToPlayer.Screen _
             | ToPlayer.Told _
             | ToPlayer.TurnedAway _
-            | ToPlayer.GotUp _ -> false)
+            | ToPlayer.GotUp _
+            | ToPlayer.Heeded -> false)
 
     if rings && heard then printf "\a"
 
@@ -54,7 +55,8 @@ let private tell rings posts =
         | ToPlayer.Nudged
         | ToPlayer.Rang _
         | ToPlayer.Screen _
-        | ToPlayer.Seated _ -> None)
+        | ToPlayer.Seated _
+        | ToPlayer.Heeded -> None)
 
 /// Playing a game of turns at this keyboard.
 ///

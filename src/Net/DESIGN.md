@@ -25,8 +25,9 @@ A console is a name — a terminal's its SignalR connection id, a page's `page-`
 cookie — and a table tells the two apart only by `Shown`: `AtATerminal` views for one, `InABrowser`
 for the other. Everything a table says is a `Post` ([Posts.fs](../Table/Parts/Posts.fs)),
 `{ To: console; Say: ToPlayer }`, where `ToPlayer` is `Seated` of a seat and its token, `Screen`,
-`Told`, `TurnedAway`, `GotUp`, `Nudged` or `Rang` of a `Sound`. `Wire.deliver` in `Server.fs` puts a
-page's posts on its stream and turns a terminal's into the hub calls named in `Protocol.Call`.
+`Told`, `TurnedAway`, `GotUp`, `Nudged`, `Rang` of a `Sound`, or `Heeded`. `Wire.deliver` in
+`Server.fs` puts a page's posts on its stream and turns a terminal's into the hub calls named in
+`Protocol.Call`. `Heeded` empties a page's `#told` and is no call at all for a terminal.
 
 ## Lobby
 
@@ -56,8 +57,9 @@ refused, since walking a game back would show a hand the seat is not meant to se
 `restart` and `players n`. A move is taken from the seat `Rules.Active` names and from nobody else
 — "It is Player 1's turn." — unless the game's `Pulse.Free` says the clock has freed every seat to
 steer. A move that is taken goes through `Update.update` and the machines answer; the posts are
-everybody drawn again, the board's sounds (`Rings`, only for a move that happened, only to seats
-not hushed) and a nudge to the seat now to act, not to the console that spoke.
+everybody drawn again, `Heeded` to the console that spoke, the board's sounds (`Rings`, only for a
+move that happened, only to seats not hushed) and a nudge to the seat now to act, not to the
+console that spoke.
 
 `Lobby.beaten` is a beat, only while every seat is filled and the game is not over, and says
 nothing if the journal did not move. `Lobby.described` is a `Standing` — `Stage` (`Filling`,

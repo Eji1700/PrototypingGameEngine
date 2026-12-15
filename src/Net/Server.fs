@@ -36,7 +36,8 @@ module Wire =
             | ToPlayer.TurnedAway why -> console.SendAsync(Protocol.Call.TurnedAway, box why)
             | ToPlayer.GotUp said -> console.SendAsync(Protocol.Call.GotUp, box said)
             | ToPlayer.Nudged -> console.SendAsync Protocol.Call.Nudged
-            | ToPlayer.Rang sound -> console.SendAsync(Protocol.Call.Rang, box (Sound.word sound)))
+            | ToPlayer.Rang sound -> console.SendAsync(Protocol.Call.Rang, box (Sound.word sound))
+            | ToPlayer.Heeded -> Task.CompletedTask)
         |> Task.WhenAll
 
 type Finding =

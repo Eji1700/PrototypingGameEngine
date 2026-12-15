@@ -30,7 +30,8 @@ let private heard console posts =
         | ToPlayer.GotUp text -> text
         | ToPlayer.Seated(seat, token) -> $"seated at {seat} holding {token}"
         | ToPlayer.Nudged -> "(nudged)"
-        | ToPlayer.Rang sound -> $"(rang {Sound.word sound})")
+        | ToPlayer.Rang sound -> $"(rang {Sound.word sound})"
+        | ToPlayer.Heeded -> "(heeded)")
     |> String.concat "\n"
 
 let private nudged console posts =
@@ -137,6 +138,13 @@ report "a move nudges the player it has come round to" true (nudged "two" (full 
 report "and not the one who made it" false (nudged "one" (full () |> Lobby.said "one" "recruit r 3" |> snd))
 
 report "a move refused for being out of turn nudges nobody" (false, false) (nudged "one" waitedPosts, nudged "two" waitedPosts)
+
+let private heeded posts =
+    posts |> List.filter (fun post -> post.Say = ToPlayer.Heeded) |> List.map _.To
+
+report "a move is heeded for the player who made it alone" [ "one" ] (heeded (full () |> Lobby.said "one" "recruit r 3" |> snd))
+
+report "and a move refused for being out of turn is not" [] (heeded waitedPosts)
 
 report "and neither does a line that is not a move at all" false (nudged "two" (full () |> Lobby.said "one" "history" |> snd))
 

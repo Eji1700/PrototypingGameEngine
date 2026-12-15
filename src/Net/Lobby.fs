@@ -388,4 +388,8 @@ module Lobby =
                         { lobby with
                             Model = Update.update (rules lobby) msg lobby.Model }
 
-                next, drawAll next @ sounding lobby next @ nudging (Some console) next
+                next,
+                drawAll next
+                @ just console ToPlayer.Heeded
+                @ sounding lobby next
+                @ nudging (Some console) next

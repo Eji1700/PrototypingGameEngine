@@ -59,6 +59,7 @@ module Browser =
         | ToPlayer.GotUp said -> Some(Piece(Page.says said))
         | ToPlayer.Nudged -> Some(Doing Page.Nudge)
         | ToPlayer.Rang sound -> Some(Doing(Page.rang sound))
+        | ToPlayer.Heeded -> Some(Piece(Page.aside []))
         | ToPlayer.Seated _ -> None
 
     let send (pages: Pages) (post: Post) =

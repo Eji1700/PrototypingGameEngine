@@ -264,6 +264,15 @@ report
 report "and nobody who is not watching is told anything" [] (Solo.saying "stranger" "Record saved to somewhere.log" sitting)
 
 
+let private heeded line =
+    say line watched
+    |> fun (_, posts, _) -> posts |> List.filter (fun post -> post.Say = ToPlayer.Heeded) |> List.map _.To
+
+report "a line that moves the game is heeded, for the console that typed it alone" [ "keyboard" ] (heeded "recruit r 1")
+
+report "and a line the table only answers is not" [] (heeded "help")
+
+
 report
     "somebody who stops watching stops being drawn to"
     0

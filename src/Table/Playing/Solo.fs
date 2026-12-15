@@ -229,7 +229,12 @@ module Solo =
             solo, [ screenFor solo (console, reading) ], Carrying
 
         let moved next errand =
-            next, drawAll next @ sounding solo next @ nudging console next, errand
+            next,
+            drawAll next
+            @ just console ToPlayer.Heeded
+            @ sounding solo next
+            @ nudging console next,
+            errand
 
         match Playable.read solo.Game typed with
         | Error problem -> told problem

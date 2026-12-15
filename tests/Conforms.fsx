@@ -910,7 +910,8 @@ let against (game: Playable<'Move, 'State, 'Notice>) seats (lines: string list) 
             | ToPlayer.GotUp text -> Some text
             | ToPlayer.Seated(seat, _) -> Some $"seated at {seat}"
             | ToPlayer.Nudged
-            | ToPlayer.Rang _ -> None)
+            | ToPlayer.Rang _
+            | ToPlayer.Heeded -> None)
         |> String.concat "\n"
 
     let sits place lobby =
