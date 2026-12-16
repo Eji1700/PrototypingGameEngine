@@ -694,7 +694,9 @@ let against (game: Playable<'Move, 'State, 'Notice>) seats (lines: string list) 
 
                       yield! blank $"{where}: a screen steered at the board with no title" screen.Title
 
-                      if List.isEmpty screen.Rows then
+                      // A board that shows its own rows may have none to show on a page with nothing
+                      // to do on it; a list somebody walks has nothing to walk without them.
+                      if List.isEmpty screen.Rows && not board.Shown then
                           yield $"{where}: a screen offered to be steered with no rows on it"
 
                       for under, row in everyRow screen do
