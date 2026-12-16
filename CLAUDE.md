@@ -8,6 +8,8 @@ rules: the things the code follows but does not say out loud.
 ## Commands
 
 ```
+pwsh tools/ci.ps1                          # what CI's build job runs - before every push to main
+pwsh tools/ci.ps1 -Format -Full            # format first, and the template, wire, records, package, browser too
 dotnet build PrototypingGameEngine.slnx    # everything; CI builds with -warnaserror
 pwsh tools/tests.ps1                       # every check suite, in parallel
 pwsh tools/tests.ps1 -Only cascade         # one of them

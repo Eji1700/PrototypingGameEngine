@@ -614,6 +614,7 @@ harness compiles its own copy of the engine.
 
 | | |
 | --- | --- |
+| [ci.ps1](tools/ci.ps1) | what CI's build job runs, in its order, stopping at the first that fails: run it before every push to main; `-Format` formats first, `-Full` adds the rest of the job |
 | [tests.ps1](tools/tests.ps1) | every suite, in parallel, with a cap per suite |
 | [template.ps1](tools/template.ps1) | generate a game from the template, build it, play it, take it away |
 | [records.ps1](tools/records.ps1) | take every record in `logs/` back up |
@@ -624,7 +625,9 @@ harness compiles its own copy of the engine.
 | [image.ps1](tools/image.ps1) | build the container image and play a game in it |
 
 A change is finished when `dotnet build PrototypingGameEngine.slnx` is clean — warnings are
-errors — `dotnet fantomas src tests tools templates --check` is clean, and every suite passes.
+errors — `dotnet fantomas src tests tools templates --check` is clean, and every suite passes:
+`pwsh tools/ci.ps1` runs all three, as CI does. A push to main is a release whether or not the
+build that follows it goes green, so that is run before the push and not after it.
 [Fantomas](https://fsprojects.github.io/fantomas/) is pinned in
 [.config/dotnet-tools.json](.config/dotnet-tools.json) (`dotnet tool restore` once) and set up in
 [.editorconfig](.editorconfig). [CI](.github/workflows/build.yml) runs the build, the format
