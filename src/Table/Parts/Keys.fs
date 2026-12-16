@@ -151,16 +151,62 @@ module Keys =
     /// send. Those two are facts about the whole board rather than about any one list on it, which
     /// is why they sit here and not on `Screen` - every menu has neither - and why the page turns and
     /// the turn seals from however deep somebody has walked.
+    ///
+    /// A board may instead show its own rows, each with its digit beside it, where they belong on
+    /// the board - the actions on the thing the board is about - and say so with `Shown`. The table
+    /// then lists nothing under it: the digits still pick, Enter asks to seal, and the way out of
+    /// the screen is the line `Backs` says. A list one of those rows opens is drawn as a list.
+    ///
+    /// `Points` are the things on such a board somebody may point at. The steering letters move
+    /// between them by where they are drawn, and moving sends the line that points at the one
+    /// arrived at - a line the game reads as a change of what this console is looking at, so a point
+    /// is never a move and never reaches the record.
     [<NoComparison; NoEquality>]
     type Steered =
         { Screen: Screen
           Pages: (int -> string) option
-          Seals: string option }
+          Seals: string option
+          Shown: bool
+          Points: Point list }
+
+    /// Something on a board to point at: where it is drawn, as a row and a column counted any way
+    /// the board likes so long as further down is a larger row and further right a larger column;
+    /// the line that points at it; and whether it is the one pointed at now.
+    and Point =
+        { At: int * int
+          Line: string
+          Here: bool }
 
     let steered screen =
         { Screen = screen
           Pages = None
-          Seals = None }
+          Seals = None
+          Shown = false
+          Points = [] }
+
+    /// The point a step takes you to from the one pointed at: up and down to the nearest row that
+    /// way and the column nearest along it, left and right along the same row. From nowhere, any
+    /// step goes to the first point there is.
+    let pointed (rows: int) (columns: int) (points: Point list) =
+        match points |> List.tryFind (fun point -> point.Here) with
+        | None -> List.tryHead points
+        | Some here ->
+            let row, column = here.At
+
+            let ahead (point: Point) =
+                let down, across = point.At
+
+                if rows <> 0 then
+                    sign (down - row) = sign rows
+                else
+                    down = row && sign (across - column) = sign columns
+
+            points
+            |> List.filter ahead
+            |> List.sortBy (fun point ->
+                let down, across = point.At
+                abs (down - row), abs (across - column))
+            |> List.tryHead
 
     /// Whose the keyboard is. Held rather than worked out from whether anything has been typed, so
     /// that a line may begin with one of the steering letters, and so that the prompt can be open
@@ -344,11 +390,28 @@ module Keys =
             else
                 Steering { standing with Prompt = Shut }
         | Shut ->
+            // On a board that shows its own rows, the letters that walk a list point instead, and
+            // Enter, with no marked row to take, asks to seal.
+            let onShown = standing.Board.Shown && List.length standing.Stack = 1
+
+            let pointing rows columns =
+                match pointed rows columns standing.Board.Points with
+                | Some point when not point.Here -> Answered point.Line
+                | _ -> Steering standing
+
+            let offering () =
+                match standing.Board.Seals with
+                | Some seal -> Steering { standing with Prompt = Offering seal }
+                | None -> Steering standing
+
             match pressed keymap key with
             | Ignored -> Steering standing
             | Prompting -> Steering { standing with Prompt = Open "" }
             | Backed -> out ()
             | Scrolled scroll -> Scrolling(standing, scroll)
+            | Moved by when onShown -> pointing by 0
+            | Turned by when onShown -> pointing 0 by
+            | Picked when onShown -> offering ()
             | Moved by ->
                 Steering
                     { standing with
@@ -365,10 +428,7 @@ module Keys =
                 match standing.Board.Pages with
                 | Some turn -> Answered(turn by)
                 | None -> Steering standing
-            | Offered ->
-                match standing.Board.Seals with
-                | Some seal -> Steering { standing with Prompt = Offering seal }
-                | None -> Steering standing
+            | Offered -> offering ()
 
             // Turning on a row that has nothing to turn through takes it, and turning back backs
             // out, so a screen of plain rows can be walked into and out of with one hand.
@@ -404,6 +464,25 @@ module Keys =
         match standing.Prompt with
         | Open line -> [ $"> {line}_" ]
         | Offering _ -> [ $"  Ready? {letter Seal} or Enter seals it, anything else does not."; "> " ]
+        | Shut when standing.Board.Shown && List.length standing.Stack = 1 ->
+            let digits = showing.Rows |> List.choose (fun row -> row.Digit) |> List.map string
+
+            let hint =
+                [ if not (List.isEmpty standing.Board.Points) then
+                      $"{letter Up}{letter Left}{letter Down}{letter Right} point"
+                  match digits with
+                  | [] -> ()
+                  | [ one ] -> $"{one} does it"
+                  | many -> $"{List.head many}-{List.last many} do"
+                  if standing.Board.Seals.IsSome then "Enter ready"
+                  match showing.Backs with
+                  | Some line -> $"Esc {line}"
+                  | None -> ()
+                  if standing.Board.Pages.IsSome then pair Previous Next "page"
+                  if cut then pair Above Below "scroll"
+                  "space to type" ]
+
+            [ "  " + String.concat "   " hint; "> " ]
         | Shut ->
             let hint =
                 [ pair Up Down "move"

@@ -1530,6 +1530,71 @@ report
     [ "> go_" ]
     (hinted Keymap.standard (sealing outer) [] ([ key ConsoleKey.Spacebar ] @ spelt "go"))
 
+// A board that shows its own rows: two short rows of things to point at, b2 pointed at, and two
+// actions on it with their digits drawn beside them on the board.
+let private point row column here : Keys.Point =
+    { At = (row, column)
+      Line = $"at {row}{column}"
+      Here = here }
+
+let private pointable =
+    { Keys.steered
+          { Title = "b2"
+            Prose = []
+            Rows =
+              [ Keys.sends (Some '1') "Search" "" "search"
+                Keys.sends (Some '2') "Go" "" "go b2" ]
+            Note = []
+            Backs = Some "rub out" } with
+        Seals = Some "ready"
+        Pages = Some(sprintf "page %d")
+        Shown = true
+        Points =
+            [ point 1 1 false
+              point 1 3 false
+              point 1 5 false
+              point 2 2 true
+              point 2 4 false ] }
+
+report
+    "on a board that shows its own rows, the letters point: up to the nearest above, down to nothing"
+    [ Some "at 11"; None ]
+    [ onBoard pointable [] [ letter 'w' ]; onBoard pointable [] [ letter 's' ] ]
+
+report
+    "and left and right along the same row, and no further than its end"
+    [ Some "at 24"; None ]
+    [ onBoard pointable [] [ letter 'd' ]; onBoard pointable [] [ letter 'a' ] ]
+
+report "a digit still does what its row says" (Some "go b2") (onBoard pointable [] [ letter '2' ])
+
+report
+    "Enter asks to seal, with no marked row to take, and Enter again seals"
+    (Some "ready")
+    (onBoard pointable [] [ key ConsoleKey.Enter; key ConsoleKey.Enter ])
+
+report "and Escape sends the way out the board names" (Some "rub out") (onBoard pointable [] [ key ConsoleKey.Escape ])
+
+report
+    "the hint under it names pointing, the digits, sealing, the way out and the pages"
+    [ "  wasd point   1-2 do   Enter ready   Esc rub out   q e page   space to type"
+      "> " ]
+    (hinted Keymap.standard pointable [] [])
+
+report
+    "and nothing pointed at yet, a step points at the first thing there is"
+    (Some "at 11")
+    (onBoard
+        { pointable with
+            Points = pointable.Points |> List.map (fun point -> { point with Here = false }) }
+        []
+        [ letter 's' ])
+
+report
+    "a browser is sent such a board as it was drawn, with no panel of rows added"
+    "<main id=\"screen\"><p>the board</p></main>"
+    (Page.steered "<main id=\"screen\"><p>the board</p></main>" pointable)
+
 // The four page keys that scroll a board are fixed, like Enter and Escape, and two letters scroll
 // it too. Each answers with a scroll for the screen to make of it: only the screen knows how tall
 // the window is.

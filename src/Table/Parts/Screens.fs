@@ -217,7 +217,8 @@ module Screens =
             let showing, _ = Keys.facing standing
 
             let tail cut =
-                [ yield! lines (says (Keys.draw (across ()) index showing))
+                [ if not (board.Shown && List.length standing.Stack = 1) then
+                      yield! lines (says (Keys.draw (across ()) index showing))
 
                   if said <> "" then yield! lines (says said)
 

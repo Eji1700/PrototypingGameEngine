@@ -199,7 +199,14 @@ module Page =
     /// patched in by one id and a panel can never outlive the board it was drawn for. A board in a
     /// browser is one `main#screen` - `Conforms` holds every game's to it - so the panel goes in
     /// before the last closing tag; anything else has it put on the end rather than lost.
+    ///
+    /// A board that shows its own rows has every one of them drawn on it to press already, and
+    /// gets no panel at all.
     let steered (board: string) (rows: Keys.Steered) =
+        if rows.Shown then
+            board
+        else
+
         let drawn = renderNode (panel rows)
         let closing = "</main>"
         let trimmed = board.TrimEnd()
