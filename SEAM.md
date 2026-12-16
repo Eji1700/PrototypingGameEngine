@@ -34,6 +34,7 @@ asked for two fields is the answer worth keeping.
 | 2026-08-29 | **Warband** | `Pulse.Free` |
 | 2026-10-11 | **EndTimes** | `Playable.Steering` returns `Keys.Steered`: the page turn and the seal line beside the rows |
 | 2026-10-13 | **EndTimes** | `Margins.Curtain`; `Review` and `review <file>` |
+| 2026-12-16 | **EndTimes** | `Keys.Steered.Shown` and `Keys.Steered.Points`: a board that shows its own rows, and things on it to point at |
 
 ## What each one was for
 
@@ -212,6 +213,21 @@ saying "everyone". A game that ignores the curtain draws the board it always dra
 game with nothing hidden is the right one, and `Conforms.against` draws every view with it lifted,
 for every seat at every state, so no game can throw on it or draw nothing.
 
+**EndTimes — `Keys.Steered.Shown` and `Points`, 2026-12-16.** Not a new member, two new fields on
+the answer `Steering` already gives. EndTimes was redrawn as one screen: the map, a panel about
+whatever the player is looking at, and the actions on that thing drawn in the panel with their
+digits. A list of every order under the board, walked with a mark, was the clutter the redesign was
+for, so the table had to be able to *not* draw one. `Shown` says the board already shows its rows:
+the terminal lists nothing under it and a browser adds no panel, while the digits still pick, Enter
+asks to seal, and Escape sends the screen's own way out.
+
+`Points` are what is left of walking a list once there is no list: the things on the board a player
+may point at, each with where it is drawn and the line that points at it. The letters that walked
+the mark now move between them, up and down to the nearest row that way and left and right along
+one, and moving sends the line. A game reads that line as a change of what the console is showing,
+the job `Showing` already does, so pointing needs no state of the table's own, reaches neither the
+model nor the record, and a browser does it with the same lines by tapping. The eight games here
+still say `None` and nothing of theirs changed.
 ## What the four quiet games did instead
 
 They are the evidence, so what they found is worth as much as what they changed.

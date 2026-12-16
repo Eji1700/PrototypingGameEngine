@@ -181,6 +181,7 @@ lists as `<details>` the browser opens by itself, the seal behind a `<details>` 
 fragment, one id, so the rows can never be older than the board; `data-preserve-attr="open"` keeps
 a list somebody opened open through the next patch. `Lobby` draws each seat its own, `Solo` the seat
 to play, and a console at no seat is sent no board and so no rows.
+A board that says its rows are `Shown` already has them on it to press, and is sent with no panel.
 
 `Pages` holds one `Outgoing` per console, and `Outgoing` is bounded: at most 8 boards, the oldest
 let go, since each board replaces the last on the page, and never a script, since a nudge or a
