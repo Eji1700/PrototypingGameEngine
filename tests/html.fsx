@@ -189,14 +189,19 @@ let private holed =
         Walled(
             3,
             [ { Shift = 0
-                Cells = [ Patch("a1", Tone.Quiet, [ Scene.says "a1" ]); Blank; Patch("a3", Tone.Quiet, [ Scene.says "a3" ]) ] } ]
+                Cells =
+                  [ Patch("a1", Tone.Quiet, [ Scene.says "a1" ])
+                    Blank
+                    Patch("a3", Tone.Quiet, [ Scene.says "a3" ]) ] } ]
         )
     )
 
 report
     "a blank cell in a grid is a hidden tile in its place, not nothing"
     [ "a1"; "hole"; "a3" ]
-    (Regex.Matches(holed, "tile hole|>a\\d<") |> Seq.map (fun found -> found.Value.Trim('>', '<').Replace("tile ", "")) |> List.ofSeq)
+    (Regex.Matches(holed, "tile hole|>a\\d<")
+     |> Seq.map (fun found -> found.Value.Trim('>', '<').Replace("tile ", ""))
+     |> List.ofSeq)
 
 report "and the page's stylesheet hides it" true (page |> mentions ".grid .hole { visibility: hidden; }")
 
