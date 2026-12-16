@@ -386,6 +386,12 @@ report "and its neighbours wall it in at the sides" "|b1 |   |b3 |" (holed |> Ar
 report "but nothing walls it underneath" "+---+   +---+" (holed |> Array.findBack (fun line -> line.Trim() <> ""))
 
 
+report
+    "a row of nothing but controls is one line in plain text, and anything else beside is one under another"
+    [ "Map   You   Rules"; "Map\nsaid" ]
+    [ Readers.Plain.screen (Beside [ Scene.types "Map"; Scene.types "You"; Scene.types "Rules" ])
+      (Readers.Plain.screen (Beside [ Scene.types "Map"; Scene.says "said" ])).Replace("\r\n", "\n") ]
+
 // The two painters a rich view is drawn with each compile a regex when they are built. A game's
 // `Views` is `Readers.views scenes` and no more, so they are built once for the game rather than
 // once for every palette a table asks for - and a table asks every time somebody sits down. A

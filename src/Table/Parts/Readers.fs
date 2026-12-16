@@ -348,6 +348,16 @@ module Readers =
             | Note text -> "" :: Scene.wrap Room text
             | Written text -> broken text
             | Block(title, body) -> (title.ToUpperInvariant() :: indent 2 (body |> List.collect draw)) @ [ "" ]
+            // A row of nothing but controls is a row: a page's tabs, or the things a panel offers.
+            // One to a line would make five words five lines.
+            | Beside parts when
+                not (List.isEmpty parts)
+                && parts
+                   |> List.forall (function
+                       | Does _ -> true
+                       | _ -> false)
+                ->
+                [ parts |> List.collect draw |> String.concat "   " ]
             | Stack parts
             | Beside parts -> parts |> List.collect draw
             | Aligned rows -> aligned rows
