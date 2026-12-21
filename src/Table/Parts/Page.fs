@@ -125,6 +125,15 @@ module Page =
     let private writing (text: string) =
         Ds.onClick $"$line = decodeURIComponent('{Uri.EscapeDataString text}'); document.getElementById('{Box}').focus()"
 
+    /// A line sent, and every list it was picked from shut, back out to the board - the browser's
+    /// side of a row that leaves. Each `<details>` keeps whatever the browser last set it to through
+    /// a redraw, so shutting them here is what keeps them shut.
+    let private leaving (line: string) =
+        Ds.onClick (
+            "[...document.querySelectorAll('details[open]')].filter(d => d.contains(el)).forEach(d => d.open = false); "
+            + Ds.post $"{Say}?line={Uri.EscapeDataString line}"
+        )
+
     let private picked (row: Keys.Row) =
         [ Elem.span [] [ Text.enc row.Says ]
           if row.Does <> "" then quiet row.Does ]
@@ -140,6 +149,8 @@ module Page =
         let row at (row: Keys.Row) =
             let pick =
                 match row.Pick with
+                | Keys.Sends line when row.Leaves ->
+                    Elem.button [ Attr.class' "pick"; attr "title" line; leaving line ] (picked row)
                 | Keys.Sends line -> Elem.button [ Attr.class' "pick"; attr "title" line; posting line ] (picked row)
                 | Keys.Types text -> Elem.button [ Attr.class' "pick"; attr "title" $"{text}..."; writing text ] (picked row)
                 | Keys.Opens under ->

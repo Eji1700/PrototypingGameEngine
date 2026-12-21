@@ -36,6 +36,7 @@ asked for two fields is the answer worth keeping.
 | 2026-10-13 | **EndTimes** | `Margins.Curtain`; `Review` and `review <file>` |
 | 2026-12-16 | **EndTimes** | `Keys.Steered.Shown` and `Keys.Steered.Points`: a board that shows its own rows, and things on it to point at |
 | 2026-12-20 | **EndTimes** | `Keys.Steered.Units` and the `unit` key: the next thing on a board to give orders to |
+| 2026-12-21 | **EndTimes** | `Keys.Row.Leaves` and `Keys.leaving`: a row whose list is one choice; `Keys.Answered` carries where to stand after it |
 
 ## What each one was for
 
@@ -236,6 +237,15 @@ and the player asked to give them the way a 4X game does, one unit and then the 
 the board is about is the game's, carried in `Showing` like what is pointed at, so the table needs
 only a key that sends the line saying the next one: `Units`, and a tenth key in the keymap, `f`.
 A browser gets a *next unit* button beside the page turn. A game that says `None` gets neither.
+
+**EndTimes — `Keys.Row.Leaves`, 2026-12-21.** EndTimes stacks its orders in lists, one a kind of
+order: *Search* opens what to search for, *Call* the summons that would come. Picking from one was
+left standing in it, which is right for a list of things to tick and wrong for a list of choices,
+where the next key was a second order written over the first. A row now says whether taking it
+goes back out to the board, and the browser shuts every `<details>` it was picked from. Mending it
+turned up a bug any game could meet: a digit took its row without moving the mark, and the way back
+was worked out from before the key, so the board came back on whatever list the mark had been left
+on. `Keys.Answered` now carries the standing the key left, and a match on it takes a second field.
 ## What the four quiet games did instead
 
 They are the evidence, so what they found is worth as much as what they changed.

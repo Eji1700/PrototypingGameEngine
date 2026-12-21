@@ -995,7 +995,7 @@ let private walkingWith keymap (board: Keys.Steered) at keys =
             match Keys.answer keymap key standing with
             | Keys.Steering standing
             | Keys.Scrolling(standing, _) -> next standing rest
-            | Keys.Answered line -> Some line
+            | Keys.Answered(line, _) -> Some line
 
     next (Keys.standing board at) keys
 
@@ -1367,7 +1367,7 @@ let private wandered screen keys =
             match Keys.answer Keymap.standard key standing with
             | Keys.Steering standing
             | Keys.Scrolling(standing, _) -> next standing rest
-            | Keys.Answered _ -> Keys.path standing
+            | Keys.Answered(_, standing) -> Keys.path standing
 
     next (Keys.standing (Keys.steered screen) []) keys
 
@@ -1431,6 +1431,29 @@ report
     "and a row that is no longer there is the first one, not a crash"
     0
     (Keys.standing (Keys.steered outer) [ 99 ] |> Keys.facing |> snd)
+
+report
+    "a row taken by its digit leaves you on that row too, and on the row of the list that opened it"
+    [ 1; 2 ]
+    (wandered outer [ letter '2'; letter '3' ])
+
+let private choosing: Keys.Screen =
+    { ticking with
+        Title = "One of these"
+        Rows = ticking.Rows |> List.map Keys.leaving }
+
+let private choices: Keys.Screen =
+    { outer with
+        Rows =
+            [ Keys.sends (Some '1') "Something" "taken here and now" "one"
+              Keys.opens (Some '2') "A choice" "one thing of many" choosing ] }
+
+report
+    "taking a row that leaves goes back out to the board, on the row that opened its list"
+    [ 1 ]
+    (wandered choices [ letter '2'; letter 's'; key ConsoleKey.Enter ])
+
+report "and taking it by its digit does the same" [ 1 ] (wandered choices [ letter '2'; letter '3' ])
 
 
 // --- the page and the seal ----------------------------------------------------------------------
@@ -1497,7 +1520,7 @@ let private hinted keymap board at keys =
             match Keys.answer keymap key standing with
             | Keys.Steering standing
             | Keys.Scrolling(standing, _) -> next standing rest
-            | Keys.Answered line -> [ $"answered '{line}'" ]
+            | Keys.Answered(line, _) -> [ $"answered '{line}'" ]
 
     next (Keys.standing board at) keys
 
@@ -1619,7 +1642,7 @@ let private scrolledBy (standing: Keys.Standing) press =
     match Keys.answer Keymap.standard press standing with
     | Keys.Scrolling(_, scroll) -> Ok scroll
     | Keys.Steering standing -> Error standing.Prompt
-    | Keys.Answered line -> Error(Keys.Open line)
+    | Keys.Answered(line, _) -> Error(Keys.Open line)
 
 let private scrollKeys =
     [ ConsoleKey.PageDown; ConsoleKey.PageUp; ConsoleKey.Home; ConsoleKey.End ]

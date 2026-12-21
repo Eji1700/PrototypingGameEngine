@@ -11,13 +11,19 @@ module Keys =
         | Opens of Screen
 
     and [<NoComparison; NoEquality>] Row =
-        { Digit: char option
+        {
+            Digit: char option
 
-          Says: string
-          Does: string
-          Pick: Pick
+            Says: string
+            Does: string
+            Pick: Pick
 
-          Turns: (int -> string) option }
+            Turns: (int -> string) option
+
+            /// Whether taking it goes back out to the board, for a list whose rows are one choice
+            /// between them rather than things to tick: once one is chosen the list has been answered.
+            Leaves: bool
+        }
 
     and [<NoComparison; NoEquality>] Screen =
         { Title: string
@@ -32,23 +38,28 @@ module Keys =
           Says = says
           Does = does
           Pick = Sends line
-          Turns = None }
+          Turns = None
+          Leaves = false }
 
     let opens digit says does screen =
         { Digit = digit
           Says = says
           Does = does
           Pick = Opens screen
-          Turns = None }
+          Turns = None
+          Leaves = false }
 
     let turning turn row = { row with Turns = Some turn }
+
+    let leaving row = { row with Leaves = true }
 
     let types digit says does text =
         { Digit = digit
           Says = says
           Does = does
           Pick = Types text
-          Turns = None }
+          Turns = None
+          Leaves = false }
 
     // Rows are numbered from 1 as they are read, and there is no tenth: 0 is the way out of every
     // screen, so a row that was handed it would answer the key meant for leaving. A screen with
@@ -66,7 +77,7 @@ module Keys =
         | count -> wrapped count at by
 
     let private byDigit digit (screen: Screen) =
-        screen.Rows |> List.tryFind (fun row -> row.Digit = Some digit)
+        screen.Rows |> List.tryFindIndex (fun row -> row.Digit = Some digit)
 
     [<Literal>]
     let private Marker = "->"
@@ -279,11 +290,15 @@ module Keys =
     /// Scrolling is an answer of its own rather than a field on `Standing`, because it is what is
     /// on the window and not where somebody is: a standing is handed back to put somebody back on
     /// the next board, and the next board may be another page, to be read from its head.
+    ///
+    /// A line answered carries where to stand once it is answered, which is where the key that sent
+    /// it left somebody: a digit takes its row without the mark having been walked onto it, and a
+    /// row that leaves sends somebody back out to the board.
     [<NoComparison; NoEquality>]
     type Answer =
         | Steering of Standing
         | Scrolling of Standing * Scroll
-        | Answered of string
+        | Answered of line: string * standing: Standing
 
     type private Press =
         | Moved of by: int
@@ -348,7 +363,7 @@ module Keys =
             Steering { standing with Prompt = Shut }
 
         match key.Key with
-        | ConsoleKey.Enter -> Answered line
+        | ConsoleKey.Enter -> Answered(line, standing)
 
         // Escape leaves the prompt before it leaves the screen: somebody half-way through a line
         // who changed their mind wants the line gone, not the screen.
@@ -363,9 +378,22 @@ module Keys =
         let showing, at = facing standing
         let here () = List.tryItem at showing.Rows
 
-        let taking (row: Row) =
+        // Taking a row stands somebody on it, however it was taken: a digit takes its row without
+        // the mark walking there, and the way back that remembered the mark where it was opened
+        // whatever list the mark had been left on when the board came back.
+        let taking index (row: Row) =
+            let standing =
+                { standing with
+                    Stack = (showing, index) :: List.tail standing.Stack }
+
             match row.Pick with
-            | Sends line -> Answered line
+            | Sends line when row.Leaves ->
+                Answered(
+                    line,
+                    { standing with
+                        Stack = [ List.last standing.Stack ] }
+                )
+            | Sends line -> Answered(line, standing)
 
             // A row that writes the beginning of a line and waits hands the keyboard over as well,
             // or the rest of what it asked for could not be typed.
@@ -381,7 +409,7 @@ module Keys =
             match standing.Stack with
             | [ _ ] ->
                 match showing.Backs with
-                | Some line -> Answered line
+                | Some line -> Answered(line, standing)
                 | None -> Steering standing
             | _ :: behind -> Steering { standing with Stack = behind }
             | [] -> Steering standing
@@ -393,7 +421,7 @@ module Keys =
         // out of the question is not also a key that does something else.
         | Offering seal ->
             if key.Key = ConsoleKey.Enter || Keymap.keyOf key.KeyChar keymap = Some Seal then
-                Answered seal
+                Answered(seal, standing)
             else
                 Steering { standing with Prompt = Shut }
         | Shut ->
@@ -403,7 +431,7 @@ module Keys =
 
             let pointing rows columns =
                 match pointed rows columns standing.Board.Points with
-                | Some point when not point.Here -> Answered point.Line
+                | Some point when not point.Here -> Answered(point.Line, standing)
                 | _ -> Steering standing
 
             let offering () =
@@ -425,20 +453,20 @@ module Keys =
                         Stack = (showing, moved by at showing) :: List.tail standing.Stack }
             | Numbered digit ->
                 match byDigit digit showing with
-                | Some row -> taking row
+                | Some index -> taking index showing.Rows[index]
                 | None -> Steering standing
             | Picked ->
                 match here () with
-                | Some row -> taking row
+                | Some row -> taking at row
                 | None -> Steering standing
             | Paged by ->
                 match standing.Board.Pages with
-                | Some turn -> Answered(turn by)
+                | Some turn -> Answered(turn by, standing)
                 | None -> Steering standing
             | Offered -> offering ()
             | Cycled ->
                 match standing.Board.Units with
-                | Some line -> Answered line
+                | Some line -> Answered(line, standing)
                 | None -> Steering standing
 
             // Turning on a row that has nothing to turn through takes it, and turning back backs
@@ -448,10 +476,10 @@ module Keys =
                     here ()
                     |> Option.bind (fun row -> row.Turns |> Option.map (fun turn -> row, turn))
                 with
-                | Some(_, turn) -> Answered(turn by)
+                | Some(_, turn) -> Answered(turn by, standing)
                 | None when by > 0 ->
                     match here () with
-                    | Some row -> taking row
+                    | Some row -> taking at row
                     | None -> Steering standing
                 | None -> out ()
 

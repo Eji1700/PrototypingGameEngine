@@ -184,6 +184,31 @@ report
     [ $"$line = decodeURIComponent('place%%20'); document.getElementById('{Page.Box}').focus()" ]
     (writes |> List.map onClick)
 
+let private leavers =
+    let choice: Keys.Screen =
+        { Title = "One of these"
+          Prose = []
+          Rows = [ Keys.leaving (Keys.sends (Some '1') "This one" "" "take this") ]
+          Note = []
+          Backs = None }
+
+    named
+        "button"
+        (parsed (
+            Page.steered
+                board
+                (Keys.steered
+                    { choice with
+                        Title = "The board"
+                        Rows = [ Keys.opens (Some '1') "A choice" "" choice ] })
+        ))
+    |> List.filter (classed "pick")
+
+report
+    "a row that leaves shuts every list it was picked from and posts its line"
+    [ "[...document.querySelectorAll('details[open]')].filter(d => d.contains(el)).forEach(d => d.open = false); @post('/say?line=take%20this')" ]
+    (leavers |> List.map onClick)
+
 report
     "and the box it hands the keyboard to is on the page"
     true

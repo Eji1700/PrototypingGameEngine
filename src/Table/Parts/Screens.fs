@@ -267,7 +267,7 @@ module Screens =
             | Keys.Scrolling(next, Keys.Windowful by) -> steer drawn next (scrolled + by * page)
             | Keys.Scrolling(next, Keys.Head) -> steer drawn next 0
             | Keys.Scrolling(next, Keys.Foot) -> steer drawn next System.Int32.MaxValue
-            | Keys.Answered line -> Some line, Keys.path standing
+            | Keys.Answered(line, standing) -> Some line, Keys.path standing
 
         if steering () then
             // Cleared once, and drawn over from then on. The first frame has whatever was on the
