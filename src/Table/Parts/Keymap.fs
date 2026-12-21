@@ -2,7 +2,7 @@ namespace Prototyping.Table
 
 open System
 
-/// The nine keys a player may move. Everything else on the keyboard - the space bar, Enter,
+/// The ten keys a player may move. Everything else on the keyboard - the space bar, Enter,
 /// Escape, Backspace, the numbers and the page keys - does the same thing everywhere and cannot be
 /// moved, so a player who has moved every letter somewhere strange can still get off any screen by
 /// its number.
@@ -16,6 +16,7 @@ type Key =
     | Seal
     | Above
     | Below
+    | Unit
 
 /// Which letter does which. Only `Keymap.standard` and `Keymap.bound` make one, so there is never
 /// a key without a letter or a letter on two keys.
@@ -34,7 +35,8 @@ module Keymap =
           Next, "next", 'e', "turn the page on"
           Seal, "seal", 'r', "seal the turn"
           Above, "above", 'i', "scroll the board up"
-          Below, "below", 'k', "scroll the board down" ]
+          Below, "below", 'k', "scroll the board down"
+          Unit, "unit", 'f', "pick the next unit" ]
 
     let private about key =
         keys |> List.find (fun (said, _, _, _) -> said = key)

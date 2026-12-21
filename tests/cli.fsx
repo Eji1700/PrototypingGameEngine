@@ -770,7 +770,8 @@ report
           "key next e"
           "key seal r"
           "key above i"
-          "key below k" ])
+          "key below k"
+          "key unit f" ])
     (match (List.head (Options.keyboard Keymap.standard).Rows).Pick with
      | Keys.Types text -> rebound Keymap.standard (text + "j")
      | _ -> Error "the row does not wait for a letter")
@@ -782,7 +783,7 @@ report
 
 report
     "and a key the page does not know is refused, naming the ones it does"
-    (Error "'sideways' is not a key that can be moved. There is up, down, left, right, previous, next, seal, above, below.")
+    (Error "'sideways' is not a key that can be moved. There is up, down, left, right, previous, next, seal, above, below, unit.")
     (rebound Keymap.standard "key sideways x")
 
 report
@@ -921,7 +922,7 @@ report
     "a key with a name nobody has is complained about, naming the ones there are"
     true
     (match Settings.read "key sideways x" |> snd with
-     | [ problem ] -> problem.Contains "There is up, down, left, right, previous, next, seal, above, below."
+     | [ problem ] -> problem.Contains "There is up, down, left, right, previous, next, seal, above, below, unit."
      | _ -> false)
 
 
@@ -1590,6 +1591,22 @@ report
         []
         [ letter 's' ])
 
+let private ordering =
+    { pointable with
+        Units = Some "unit summon" }
+
+report
+    "the unit letter sends the line the board says picks the next unit, and does nothing where there is none"
+    [ Some "unit summon"; Some "search" ]
+    [ onBoard ordering [] [ letter 'f' ]
+      onBoard pointable [] [ letter 'f'; letter '1' ] ]
+
+report
+    "and the hint names it only where there is a next unit"
+    [ "  wasd point   1-2 do   Enter ready   f unit   Esc rub out   q e page   space to type"
+      "> " ]
+    (hinted Keymap.standard ordering [] [])
+
 report
     "a browser is sent such a board as it was drawn, with no panel of rows added"
     "<main id=\"screen\"><p>the board</p></main>"
@@ -1681,8 +1698,8 @@ let private refused said =
     | Error problem -> problem
 
 report
-    "the usual letters are w s a d q e r i k, in the order the keyboard page lists them"
-    [ 'w'; 's'; 'a'; 'd'; 'q'; 'e'; 'r'; 'i'; 'k' ]
+    "the usual letters are w s a d q e r i k f, in the order the keyboard page lists them"
+    [ 'w'; 's'; 'a'; 'd'; 'q'; 'e'; 'r'; 'i'; 'k'; 'f' ]
     (Keymap.all |> List.map (fun key -> Keymap.letter key Keymap.standard))
 
 report
@@ -1691,8 +1708,8 @@ report
     (refused [ (Up, "s") ])
 
 report
-    "there are nine keys to move, and a settings file holds a line for each, read back as written"
-    (9, [ "key above u"; "key below j" ], [])
+    "there are ten keys to move, and a settings file holds a line for each, read back as written"
+    (10, [ "key above u"; "key below j"; "key unit f" ], [])
     (let settings, problems = Settings.read "key above u\nkey below j"
 
      let kept =
@@ -1733,7 +1750,7 @@ report
 
 report
     "turning a key walks it past the letters the others hold"
-    [ 'f'; 'c' ]
+    [ 'g'; 'c' ]
     [ Keymap.letter Right (Keymap.next Right 1 Keymap.standard)
       Keymap.letter Right (Keymap.next Right -1 Keymap.standard) ]
 

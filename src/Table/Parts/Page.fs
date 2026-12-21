@@ -178,6 +178,9 @@ module Page =
                   quiet "page"
                   turning (turn 1) "›" "the page after"
               | None -> ()
+              match steered.Units with
+              | Some line -> Elem.button [ Attr.class' "pick"; attr "title" line; posting line ] [ Text.raw "next unit" ]
+              | None -> ()
               match steered.Screen.Backs with
               | Some line -> Elem.button [ Attr.class' "pick leave"; attr "title" line; posting line ] [ Text.raw "back" ]
               | None -> () ]

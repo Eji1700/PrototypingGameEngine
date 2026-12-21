@@ -51,7 +51,8 @@ let private rows (seat: PlayerId) : Keys.Steered =
       Pages = Some(fun by -> if by < 0 then "history" else "help")
       Seals = Some "place 8"
       Shown = false
-      Points = [] }
+      Points = []
+      Units = None }
 
 /// Noughts and crosses with rows to steer, for whoever is to play and for nobody else.
 let private steering =

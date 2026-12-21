@@ -35,6 +35,7 @@ asked for two fields is the answer worth keeping.
 | 2026-10-11 | **EndTimes** | `Playable.Steering` returns `Keys.Steered`: the page turn and the seal line beside the rows |
 | 2026-10-13 | **EndTimes** | `Margins.Curtain`; `Review` and `review <file>` |
 | 2026-12-16 | **EndTimes** | `Keys.Steered.Shown` and `Keys.Steered.Points`: a board that shows its own rows, and things on it to point at |
+| 2026-12-20 | **EndTimes** | `Keys.Steered.Units` and the `unit` key: the next thing on a board to give orders to |
 
 ## What each one was for
 
@@ -228,6 +229,13 @@ one, and moving sends the line. A game reads that line as a change of what the c
 the job `Showing` already does, so pointing needs no state of the table's own, reaches neither the
 model nor the record, and a browser does it with the same lines by tapping. The eight games here
 still say `None` and nothing of theirs changed.
+
+**EndTimes — `Keys.Steered.Units` and the `unit` key, 2026-12-20.** A side in EndTimes is more
+than one thing to give orders to: the summoner, and what they called. A turn is an order for each,
+and the player asked to give them the way a 4X game does, one unit and then the next. Which unit
+the board is about is the game's, carried in `Showing` like what is pointed at, so the table needs
+only a key that sends the line saying the next one: `Units`, and a tenth key in the keymap, `f`.
+A browser gets a *next unit* button beside the page turn. A game that says `None` gets neither.
 ## What the four quiet games did instead
 
 They are the evidence, so what they found is worth as much as what they changed.

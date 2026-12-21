@@ -161,13 +161,17 @@ module Keys =
     /// between them by where they are drawn, and moving sends the line that points at the one
     /// arrived at - a line the game reads as a change of what this console is looking at, so a point
     /// is never a move and never reaches the record.
+    ///
+    /// `Units` is the line the unit key sends, where a board has more than one thing to give orders
+    /// to: the game reads it as a change of which one the board is about, the way it reads a point.
     [<NoComparison; NoEquality>]
     type Steered =
         { Screen: Screen
           Pages: (int -> string) option
           Seals: string option
           Shown: bool
-          Points: Point list }
+          Points: Point list
+          Units: string option }
 
     /// Something on a board to point at: where it is drawn, as a row and a column counted any way
     /// the board likes so long as further down is a larger row and further right a larger column;
@@ -182,7 +186,8 @@ module Keys =
           Pages = None
           Seals = None
           Shown = false
-          Points = [] }
+          Points = []
+          Units = None }
 
     /// The point a step takes you to from the one pointed at: up and down to the nearest row that
     /// way and the column nearest along it, left and right along the same row. From nowhere, any
@@ -284,6 +289,7 @@ module Keys =
         | Moved of by: int
         | Turned of by: int
         | Paged of by: int
+        | Cycled
         | Scrolled of Scroll
         | Offered
         | Picked
@@ -328,6 +334,7 @@ module Keys =
                 | Some Seal -> Offered
                 | Some Above -> Scrolled(Windowful -1)
                 | Some Below -> Scrolled(Windowful 1)
+                | Some Unit -> Cycled
                 | None -> Ignored
 
     /// What a key means while a line is being typed. **Every** printable key is a letter, the
@@ -429,6 +436,10 @@ module Keys =
                 | Some turn -> Answered(turn by)
                 | None -> Steering standing
             | Offered -> offering ()
+            | Cycled ->
+                match standing.Board.Units with
+                | Some line -> Answered line
+                | None -> Steering standing
 
             // Turning on a row that has nothing to turn through takes it, and turning back backs
             // out, so a screen of plain rows can be walked into and out of with one hand.
@@ -475,6 +486,7 @@ module Keys =
                   | [ one ] -> $"{one} does it"
                   | many -> $"{List.head many}-{List.last many} do"
                   if standing.Board.Seals.IsSome then "Enter ready"
+                  if standing.Board.Units.IsSome then $"{letter Unit} unit"
                   match showing.Backs with
                   | Some line -> $"Esc {line}"
                   | None -> ()
@@ -490,6 +502,7 @@ module Keys =
                       pair Left Right "turn"
                   if standing.Board.Pages.IsSome then pair Previous Next "page"
                   if standing.Board.Seals.IsSome then $"{letter Seal} ready"
+                  if standing.Board.Units.IsSome then $"{letter Unit} unit"
                   if cut then pair Above Below "scroll"
                   "space to type" ]
 
