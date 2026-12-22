@@ -77,19 +77,32 @@ module Screens =
         with _ ->
             Usual
 
+    // Whether what is drawn is read in this window. A table hosted for others is drawn here and
+    // read in theirs, and this window has nothing to say about how wide those are.
+    let mutable private ours = false
+
+    let readHere here = ours <- here
+
+    /// How wide to draw something that would be `wide`: no wider than this window, where this
+    /// window is where it is read.
+    let within wide =
+        if ours && not System.Console.IsOutputRedirected then min wide (across ()) else wide
+
+    let private escapes =
+        System.Text.RegularExpressions.Regex("\027\[[0-9;]*m", System.Text.RegularExpressions.RegexOptions.Compiled)
+
+    /// How many columns a line takes on the screen. The colours in it are letters in the string and
+    /// nothing at all on the screen.
+    let private seen (line: string) =
+        if line.Contains '\027' then escapes.Replace(line, "").Length else line.Length
+
     /// Draw over what is already on the screen rather than clearing it first, which is what keeps a
     /// board redrawn several times a second from flickering. Every line is padded to the width and
     /// any line the last drawing used and this one does not is blanked, so nothing is left behind.
     /// A screen identical to the one already there is not written again. Answers with what is now
     /// on the terminal, to be passed back in next time - after `cleared`, that is `nothing`.
     let redrawn (before: Drawn) (text: string) =
-        if before.Text = text then
-            before
-        else
-
         let width = across ()
-
-        let lines = text.Replace("\r\n", "\n").Split '\n'
 
         let room =
             try
@@ -100,6 +113,12 @@ module Screens =
         // A window made another size since the last drawing has that drawing somewhere else on it,
         // wrapped or scrolled, so there is nothing to draw over; it is wiped and drawn afresh.
         let resized = before.Lines > 0 && (width <> before.Across || room <> before.Down)
+
+        if before.Text = text && not resized then
+            before
+        else
+
+        let lines = text.Replace("\r\n", "\n").Split '\n'
 
         if resized || (room > 0 && lines.Length >= room) then
             cleared ()
@@ -112,7 +131,7 @@ module Screens =
         let over = System.Text.StringBuilder()
 
         for line in lines do
-            over.AppendLine(if line.Length >= width then line else line.PadRight width)
+            over.Append(line).AppendLine(String.replicate (max 0 (width - seen line)) " ")
             |> ignore
 
         if not resized then
@@ -142,6 +161,22 @@ module Screens =
                 waiting ()
 
         waiting ()
+
+    let private size () =
+        try
+            System.Console.WindowWidth, System.Console.WindowHeight
+        with _ ->
+            0, 0
+
+    /// The next key, or nothing if the window stops being the size it `was` first.
+    let rec private pressedIn was =
+        if System.Console.KeyAvailable then
+            Some(System.Console.ReadKey true)
+        elif size () <> was then
+            None
+        else
+            System.Threading.Thread.Sleep Glance
+            pressedIn was
 
     /// The fewest lines a window is taken to have. A terminal that answers with fewer - or with
     /// none, mid-resize - is given eight, which is too few to cut a board to, so the board is drawn
@@ -197,7 +232,7 @@ module Screens =
             above
             @ kept
             @ [ if below then
-                    says $"  ... {List.length body - scrolled - shown} more lines, and this screen is taller than the window" ]
+                    says $"  ... {List.length body - scrolled - shown} more lines below" ]
 
     /// A screen to steer by its keys - unless input is coming from somewhere that has no keys to
     /// press, in which case the screen is printed once and a line is read.
@@ -205,27 +240,34 @@ module Screens =
     /// `above` is something already drawn - a board, in a view of its own choosing - and it is
     /// printed as it stands rather than handed to `says`. Painting a drawing that has already been
     /// painted throws it away: what a rich board is made of is escapes rather than markup, and the
-    /// second pass eats them. A menu has nothing drawn for it and passes "".
-    let askingOver (says: string -> string) said (above: string) (board: Keys.Steered) at =
+    /// second pass eats them. A menu has nothing drawn for it and answers "". It is a function
+    /// because it is drawn to the window, and is asked for again whenever the window is made another
+    /// size.
+    let askingOver (says: string -> string) said (above: unit -> string) (board: Keys.Steered) at =
         let lines (text: string) =
             text.Replace("\r\n", "\n").Split '\n' |> Array.toList
+
+        // Folded here rather than left for the terminal to wrap, which would take lines nothing
+        // counted.
+        let folded text =
+            lines text |> List.collect (Scene.foldedBy seen (across ()))
 
         // Answers with the frame, how far down the board it was drawn and how far a page goes, both
         // nought for a board that fits: only the frame knows the room, and the scroll is kept as
         // drawn so that a press past either end is not one more to press back.
-        let frame standing index scrolled =
+        let frame above standing index scrolled =
             let showing, _ = Keys.facing standing
 
-            let tail cut =
+            let tail said cut =
                 [ if not (board.Shown && List.length standing.Stack = 1) then
                       yield! lines (says (Keys.draw (across ()) index showing))
 
-                  if said <> "" then yield! lines (says said)
+                  yield! said
 
                   // Whose the keyboard is, said where somebody is about to press a key. A mode with
                   // no sign of itself is a mode people press keys into and wonder at.
                   if steering () then
-                      let shown = Keys.prompt (lettering ()) cut standing
+                      let shown = Keys.prompt (across ()) (lettering ()) cut standing
                       let hints, typed = List.splitAt (List.length shown - 1) shown
 
                       yield! List.map says hints
@@ -233,49 +275,80 @@ module Screens =
                   else
                       yield "> " ]
 
-            let body = if above = "" then [] else lines above
             let room = room ()
 
-            // Naming the scroll keys or not changes a word on the hint and not how many lines it is.
-            let plain = tail false
-            let rest = List.length plain
-            let reached = reach room rest (List.length body) scrolled
+            // What was last said goes under the board, unless that leaves none of the board to go
+            // under: then it is read where the board was, scrolled as a board is, until the next
+            // line answered puts the board back.
+            let body, tail =
+                let said = if said = "" then [] else lines (says (String.concat "\n" (folded said)))
+
+                if above <> "" && room - List.length (tail said false) < Worth then
+                    said, tail []
+                else
+                    (if above = "" then [] else folded above), tail said
+
+            let reaching tail =
+                reach room (List.length tail) (List.length body) scrolled
+
+            // Naming the scroll keys may take the hint a line more, which is a line less of the
+            // board, so a board that is cut is measured again under the hint that says so.
+            let tail, reached =
+                let plain = tail false
+
+                match reaching plain with
+                | None -> plain, None
+                | Some _ ->
+                    let named = tail true
+                    named, reaching named
 
             let text =
-                String.concat
-                    System.Environment.NewLine
-                    (fitting room rest says scrolled body
-                     @ if Option.isSome reached then tail true else plain)
+                String.concat System.Environment.NewLine (fitting room (List.length tail) says scrolled body @ tail)
 
             match reached with
             | Some(scrolled, _, page) -> text, scrolled, page
             | None -> text, 0, 0
 
+        // The board, and the size of the window it was drawn to. The size is read first, so a window
+        // that changes under the drawing is drawn again rather than missed.
+        let sized () =
+            let size = size ()
+            size, above ()
+
         // The scroll is held here and nowhere else: whatever answers a line is drawn afresh, and may
         // be another page, so it is read from its head again.
-        let rec steer drawn standing scrolled =
+        let rec steer drawn board standing scrolled =
+            let was, above = board
             let _, index = Keys.facing standing
-            let text, scrolled, page = frame standing (Some index) scrolled
+            let text, scrolled, page = frame above standing (Some index) scrolled
 
             // Drawn over rather than cleared and written again. Clearing first and then writing more
             // lines than the window holds is what made a tall screen arrive in pieces: the terminal
             // scrolled what had just been cleared, and the eye caught the halves.
             let drawn = redrawn drawn text
 
-            match Keys.answer (lettering ()) (System.Console.ReadKey true) standing with
-            | Keys.Steering next -> steer drawn next scrolled
-            | Keys.Scrolling(next, Keys.Windowful by) -> steer drawn next (scrolled + by * page)
-            | Keys.Scrolling(next, Keys.Head) -> steer drawn next 0
-            | Keys.Scrolling(next, Keys.Foot) -> steer drawn next System.Int32.MaxValue
+            match pressedIn was with
+            // Wiped whatever `redrawn` would make of it: a window being dragged can change again
+            // between the measuring and the drawing, and then what is on it is no size anybody knows.
+            | None ->
+                cleared ()
+                steer nothing (sized ()) standing scrolled
+            | Some key ->
+
+            match Keys.answer (lettering ()) key standing with
+            | Keys.Steering next -> steer drawn board next scrolled
+            | Keys.Scrolling(next, Keys.Windowful by) -> steer drawn board next (scrolled + by * page)
+            | Keys.Scrolling(next, Keys.Head) -> steer drawn board next 0
+            | Keys.Scrolling(next, Keys.Foot) -> steer drawn board next System.Int32.MaxValue
             | Keys.Answered(line, standing) -> Some line, Keys.path standing
 
         if steering () then
             // Cleared once, and drawn over from then on. The first frame has whatever was on the
             // terminal before it under it; every frame after is written over the last.
             cleared ()
-            steer nothing (Keys.standing board at) 0
+            steer nothing (sized ()) (Keys.standing board at) 0
         else
-            let text, _, _ = frame (Keys.standing board at) None 0
+            let text, _, _ = frame (above ()) (Keys.standing board at) None 0
             printf "%s" text
 
             match System.Console.ReadLine() with
@@ -284,4 +357,4 @@ module Screens =
 
     /// The same, for a screen that is the whole of what is on the terminal - which is every menu.
     let asking says said screen at =
-        askingOver says said "" (Keys.steered screen) at
+        askingOver says said (fun () -> "") (Keys.steered screen) at

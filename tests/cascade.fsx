@@ -767,23 +767,43 @@ report "and a beat already overshot is due at once" next (waking 6 900)
 // The bug this pair is here for: the loop wipes the terminal before reading a typed line, and a
 // line that left the screen exactly as it was would then not be written at all - leaving the
 // player looking at the blank it had been cleared to.
-report
-    "a screen identical to the one on the terminal is not written over itself again"
-    true
-    (let standing =
-        { Lines = 3
-          Across = 0
-          Down = 0
-          Text =
-            "a
-b
-c"      }
+let private written draw =
+    let was = Console.Out
+    use writer = new System.IO.StringWriter()
+    Console.SetOut writer
 
-     Screens.redrawn
-         standing
-         "a
-b
-c" = standing)
+    try
+        draw ()
+        writer.ToString()
+    finally
+        Console.SetOut was
+
+/// What is written the second time the same screen is drawn, the first having been left as `left`
+/// says.
+let private drawnTwice left =
+    let mutable first = Screens.nothing
+    written (fun () -> first <- Screens.redrawn Screens.nothing "a\nb\nc") |> ignore
+    written (fun () -> Screens.redrawn (left first) "a\nb\nc" |> ignore)
+
+report "a screen identical to the one on the terminal is not written over itself again" true (drawnTwice id = "")
+
+report
+    "but in a window made another size it is, the last one being somewhere else on the terminal by then"
+    true
+    ((drawnTwice (fun first -> { first with Across = first.Across + 1 })).Contains "b")
+
+// Drawn over rather than cleared, so what a line does not reach is what was there before it. The
+// colours in a line are letters in the string and nothing on the screen, and counted as columns
+// they left the end of the last board showing.
+report
+    "a line is padded by what is seen of it, and not by the colours in it"
+    true
+    (let padding (line: string) =
+        (written (fun () -> Screens.redrawn Screens.nothing line |> ignore)).TrimEnd('\r', '\n').Length
+        - line.Length
+
+     let colours = String.replicate 30 "\027[0m"
+     padding "abc" > 0 && padding ("abc" + colours) = padding "abc")
 
 report
     "and nothing is identical to what is on a terminal that has just been cleared"

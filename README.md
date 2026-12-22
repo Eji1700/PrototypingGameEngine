@@ -515,7 +515,9 @@ Views = Readers.views scenes
 
 is the whole of a game's part in `plain`, `rich` and `html`, and a block cannot be shown by one
 reader and missing from another. `Scenes` asks for the board, the history, the answer to the
-game's own question, the rules, the waiting room, what the game marks, and how wide it draws.
+game's own question, the rules, the waiting room, what the game marks, and how wide it draws - which
+is how wide it would like to: a narrower window has the last word, and what will not fit side by side
+there goes one under the other.
 A game that wants a screen no general reader would think of writes a `View` instead; Turncoats
 does, for its honeycomb.
 

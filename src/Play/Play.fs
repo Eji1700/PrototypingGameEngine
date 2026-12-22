@@ -97,7 +97,9 @@ let rec private loop rings sitters said at solo =
     match (if Screens.steering () then Solo.steering Keyboard solo else None) with
     | Some steered ->
         let says = Solo.painting Keyboard solo |> Option.defaultValue id
-        let board = Solo.board Keyboard solo |> Option.defaultValue ""
+
+        let board () =
+            Solo.board Keyboard solo |> Option.defaultValue ""
 
         // The board goes above the rows, and goes up *as its view drew it*: it has been painted
         // once already, and painting it again would throw that away rather than add to it.
@@ -282,6 +284,8 @@ let private machines game sitters model =
     game.Seating (Model.seed model) (Seating.machines sitters) (Model.state model)
 
 let private serveFor game palette reach (model, sitters, stamp) =
+    Screens.readHere false
+
     let keep model stamp =
         Transcript.kept game stamp sitters model
 
@@ -292,6 +296,8 @@ let private serveFor game palette reach (model, sitters, stamp) =
     Server.serve reach palette solo (stamping game) keep
 
 let private hostFor game view rings reach (model, sitters, stamp) =
+    Screens.readHere false
+
     let mine, _ = Seating.awaited sitters
 
     let playing =
@@ -445,7 +451,7 @@ and private wayOut settled step onwards =
 /// the review was worked out when it was opened, and all this does is draw it and read a line. The
 /// view is held here rather than in the review because it is this console's, as it is at a board.
 let rec private reviewed (view: View<_, _, _>) said at review =
-    match Screens.askingOver view.Says said (Review.drawn view review) (Review.steered view review) at with
+    match Screens.askingOver view.Says said (fun () -> Review.drawn view review) (Review.steered view review) at with
     | None, _ -> ()
     | Some line, at ->
         match Review.said view line review with
@@ -762,6 +768,7 @@ let rec private making (ways: Playable<'Move, 'State, 'Notice> list) (game: Play
         member _.FromCommandLine argv =
             let settings, unread = Settings.load ()
             Screens.lettered (Settings.keymap settings)
+            Screens.readHere true
             let opened = settling settings
 
             // A line in settings.txt that could not be read is said here as it is at the menu, so a
@@ -782,6 +789,7 @@ let rec private making (ways: Playable<'Move, 'State, 'Notice> list) (game: Play
         member _.FromMenu behind =
             let settings, unread = Settings.load ()
             Screens.lettered (Settings.keymap settings)
+            Screens.readHere true
             let opened = settling settings
             let plain, stale = Playable.opening AtATerminal settings opened
 

@@ -356,6 +356,54 @@ report
        survives (fun () -> Readers.Panels.screen (fun _ text -> text) 80 standard empty)
        survives (fun () -> Readers.Pages.screen empty) ])
 
+// A game says how wide its pages are, and a window has the last word. Two columns that will not go
+// side by side go one under the other, each as wide as it was: narrowed, a map is not a map.
+let private abreast room =
+    let map =
+        Tile(
+            None,
+            Tone.Plainly,
+            [ Scene.says "+----------+"
+              Scene.says "| the map  |"
+              Scene.says "+----------+" ]
+        )
+
+    let panel = Tile(None, Tone.Plainly, [ Scene.says "what is here" ])
+
+    (Readers.Panels.fitted
+        (fun _ text -> text)
+        80
+        room
+        standard
+        (Stack [ Heading "a heading of thirty letters ok"; Beside [ map; panel ] ]))
+        .Replace("\r\n", "\n")
+        .Split
+        '\n'
+    |> Array.map (fun line -> System.Text.RegularExpressions.Regex.Replace(line, "\027\\[[0-9;]*m", "").TrimEnd())
+    |> List.ofArray
+
+report
+    "a page in a window as wide as it asked for goes side by side"
+    true
+    (abreast 80
+     |> List.exists (fun line ->
+         line.Contains "the map" && line.Contains "what is here"
+         || line.Contains "+---" && line.Contains "what is here"))
+
+report
+    "and in a narrow one it goes one under the other, with nothing wider than the window and nothing squeezed"
+    (true, true, true)
+    (let drawn = abreast 24
+
+     drawn |> List.forall (fun line -> line.Length <= 24),
+     drawn |> List.exists (fun line -> line.Contains "| the map  |"),
+     drawn |> List.exists (fun line -> line.Contains "what is here"))
+
+report
+    "and a heading is folded there rather than cut short"
+    [ "a heading of thirty"; "letters ok" ]
+    (abreast 24 |> List.truncate 2)
+
 report "and in plain text it is nothing at all" "" (Readers.Plain.screen (Walled(3, [])))
 
 

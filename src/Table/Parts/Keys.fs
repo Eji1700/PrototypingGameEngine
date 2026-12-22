@@ -108,7 +108,14 @@ module Keys =
             let worth = max 1 (List.length screen.Rows / Fewest)
             List.min [ fitting; worth; Most ]
 
-    /// A screen, with the row at `at` marked. `room` is how wide it may be drawn.
+    /// The narrowest what a row does is folded beside its name. With less than this, the whole row
+    /// is folded as one line instead.
+    [<Literal>]
+    let private Beside = 20
+
+    /// A screen, with the row at `at` marked. `room` is how wide it may be drawn: anything longer is
+    /// folded, because a line the terminal wraps for itself is two lines counted as one, and the
+    /// top of the screen is what pays for it.
     ///
     /// The rows go down a column and then down the next, never across, so that walking off the foot
     /// of one column arrives at the head of the following one - which is what up and down do, and
@@ -119,11 +126,19 @@ module Keys =
             | [] -> 0
             | widths -> List.max widths
 
-        let row index (row: Row) =
+        let named index (row: Row) =
             let mark = if at = Some index then Marker else "  "
             let digit = row.Digit |> Option.map string |> Option.defaultValue " "
+            sprintf "  %s %s  %s  " mark digit (row.Says.PadRight column)
 
-            (sprintf "  %s %s  %s  %s" mark digit (row.Says.PadRight column) row.Does).TrimEnd()
+        let row index (row: Row) =
+            let name = named index row
+
+            if room - name.Length < Beside then
+                Scene.folded room ((name + row.Does).TrimEnd())
+            else
+                Scene.wrap (room - name.Length) row.Does
+                |> List.mapi (fun at does -> ((if at = 0 then name else String.replicate name.Length " ") + does).TrimEnd())
 
         // What one row takes with nothing said beside it: two spaces, the mark, a space, the digit,
         // two more, and the name padded out.
@@ -131,7 +146,7 @@ module Keys =
 
         let laid =
             match columns room screen wide with
-            | 1 -> screen.Rows |> List.mapi row
+            | 1 -> screen.Rows |> List.mapi row |> List.concat
             | across ->
                 let deep = (List.length screen.Rows + across - 1) / across
 
@@ -140,7 +155,7 @@ module Keys =
                             let index = over * deep + down
 
                             match List.tryItem index screen.Rows with
-                            | Some here -> yield (row index here).PadRight wide
+                            | Some here -> yield (named index here).TrimEnd().PadRight wide
                             | None -> () ]
                       |> String.concat (String.replicate Gutter " ")
                       |> fun line -> line.TrimEnd() ]
@@ -148,7 +163,10 @@ module Keys =
         let indented lines =
             match lines with
             | [] -> []
-            | _ -> (lines |> List.map (fun line -> ("  " + (line: string)).TrimEnd())) @ [ "" ]
+            | _ ->
+                (lines
+                 |> List.collect (fun line -> Scene.folded room (("  " + (line: string)).TrimEnd())))
+                @ [ "" ]
 
         String.concat
             Environment.NewLine
@@ -483,6 +501,17 @@ module Keys =
                     | None -> Steering standing
                 | None -> out ()
 
+    /// What the keys do, as many to a line as fit `room`, and never one broken across two.
+    let private hinting room hints =
+        hints
+        |> List.fold
+            (fun lines (hint: string) ->
+                match lines with
+                | (line: string) :: above when line.Length + 3 + hint.Length <= room -> $"{line}   {hint}" :: above
+                | _ -> $"  {hint}" :: lines)
+            []
+        |> List.rev
+
     /// The lines under the list: what the keys do here, then the line a line is typed on. The last
     /// is always the typed one, and is the only one that must never be painted - what somebody types
     /// is not markup.
@@ -493,7 +522,10 @@ module Keys =
     ///
     /// `cut` is whether the board above was cut to the window, which only the screen drawing it
     /// knows. The keys that scroll it are named only then: on a board that fits they do nothing.
-    let prompt keymap cut standing =
+    ///
+    /// `room` is how wide it may be drawn. The hint folds to it, and a line being typed that is
+    /// longer shows its end, which is where it is being typed.
+    let prompt room keymap cut standing =
         let showing, _ = facing standing
         let letter key = string (Keymap.letter key keymap)
 
@@ -501,8 +533,11 @@ module Keys =
             $"{letter first} {letter second} {does}"
 
         match standing.Prompt with
+        | Open line when line.Length + 3 > room -> [ $"> ...{line.Substring(line.Length + 6 - room)}_" ]
         | Open line -> [ $"> {line}_" ]
-        | Offering _ -> [ $"  Ready? {letter Seal} or Enter seals it, anything else does not."; "> " ]
+        | Offering _ ->
+            Scene.folded room $"  Ready? {letter Seal} or Enter seals it, anything else does not."
+            @ [ "> " ]
         | Shut when standing.Board.Shown && List.length standing.Stack = 1 ->
             let digits = showing.Rows |> List.choose (fun row -> row.Digit) |> List.map string
 
@@ -522,7 +557,7 @@ module Keys =
                   if cut then pair Above Below "scroll"
                   "space to type" ]
 
-            [ "  " + String.concat "   " hint; "> " ]
+            hinting room hint @ [ "> " ]
         | Shut ->
             let hint =
                 [ pair Up Down "move"
@@ -534,4 +569,4 @@ module Keys =
                   if cut then pair Above Below "scroll"
                   "space to type" ]
 
-            [ "  " + String.concat "   " hint; "> " ]
+            hinting room hint @ [ "> " ]

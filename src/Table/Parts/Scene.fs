@@ -202,16 +202,33 @@ module Scene =
 
     let squared cells = { Shift = 0; Cells = cells }
 
-    let wrap room (text: string) =
+    let private wrapping measured room (text: string) =
         let put (lines, line) word =
             if line = "" then lines, word
-            elif String.length line + 1 + String.length word <= room then lines, line + " " + word
+            elif measured line + 1 + measured word <= room then lines, line + " " + word
             else lines @ [ line ], word
 
         let lines, last = text.Split ' ' |> Array.fold put ([], "")
         lines @ [ last ]
 
+    let wrap room text = wrapping String.length room text
+
     let paragraph room text = wrap room text |> String.concat "\n"
+
+    /// A line as it is, or as the lines it takes to fit a width, each set in as far as it was. A
+    /// word longer than the width is left whole. `measured` is how wide a piece of it comes to, for
+    /// a line with colours in it.
+    let foldedBy measured room (line: string) =
+        if measured line <= room then
+            [ line ]
+        else
+            let words = line.TrimStart ' '
+            let inset = min (line.Length - words.Length) (room / 2)
+
+            wrapping measured (room - inset) words
+            |> List.map (fun piece -> String.replicate inset " " + piece)
+
+    let folded room line = foldedBy String.length room line
 
     [<Literal>]
     let Prose = 66

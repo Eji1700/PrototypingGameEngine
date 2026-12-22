@@ -43,9 +43,7 @@ module Tint =
 
         fun palette (text: string) -> rules.Replace(Markup.Escape text, mark palette)
 
-    let renderAt width (what: IRenderable) =
-        use writer = new StringWriter()
-
+    let private drawing width (writer: StringWriter) =
         let console =
             AnsiConsole.Create(
                 AnsiConsoleSettings(
@@ -56,8 +54,18 @@ module Tint =
             )
 
         console.Profile.Width <- width
-        console.Write what
+        console
+
+    let renderAt width (what: IRenderable) =
+        use writer = new StringWriter()
+        (drawing width writer).Write what
         writer.ToString()
+
+    /// How wide something comes to where nothing squeezes it, up to `room`.
+    let widest room (what: IRenderable) =
+        use writer = new StringWriter()
+        let console = drawing room writer
+        what.Measure(RenderOptions.Create(console, console.Profile.Capabilities), room).Max
 
     // Rendered far wider than any terminal, because this is painting a line of text rather than
     // laying out a screen: Spectre would otherwise wrap it to a width nothing here has asked for.

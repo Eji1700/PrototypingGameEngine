@@ -1515,7 +1515,7 @@ report
 let private hinted keymap board at keys =
     let rec next standing keys =
         match keys with
-        | [] -> Keys.prompt keymap false standing
+        | [] -> Keys.prompt 200 keymap false standing
         | key :: rest ->
             match Keys.answer keymap key standing with
             | Keys.Steering standing
@@ -1679,7 +1679,41 @@ report
       [ "  w s move   u j scroll   space to type"; "> " ] ]
     ([ Keymap.standard
        Keymap.bound [ (Above, "u"); (Below, "j") ] |> Result.defaultWith failwith ]
-     |> List.map (fun keymap -> Keys.prompt keymap true (Keys.standing (Keys.steered outer) [])))
+     |> List.map (fun keymap -> Keys.prompt 200 keymap true (Keys.standing (Keys.steered outer) [])))
+
+// A line the terminal wraps for itself is two lines counted as one, and the top of the board is
+// what pays for it: the longest hint there is pushed the turn off the window.
+report
+    "a hint too long for the window folds between two keys, and every line of it fits"
+    [ "  w s move   i k scroll"; "  space to type"; "> " ]
+    (Keys.prompt 30 Keymap.standard true (Keys.standing (Keys.steered outer) []))
+
+report
+    "and a line typed longer than the window shows the end it is being typed at, on one line"
+    [ "> ...qrstuvwxyz_" ]
+    (Keys.prompt
+        16
+        Keymap.standard
+        false
+        { Keys.standing (Keys.steered outer) [] with
+            Prompt = Keys.Open "abcdefghijklmnopqrstuvwxyz" })
+
+report
+    "a row with more to say than there is room for says it beside its name"
+    [ "  -> 1  one  what this one does is"; "             a long thing to say" ]
+    ((Keys.draw
+        34
+        (Some 0)
+        { Title = "Long"
+          Prose = []
+          Note = []
+          Backs = None
+          Rows = [ Keys.sends (Some '1') "one" "what this one does is a long thing to say" "one" ] })
+         .Split
+         '\n'
+     |> Array.map (fun line -> line.TrimEnd())
+     |> Array.filter (fun line -> line <> "" && not (line.StartsWith "="))
+     |> List.ofArray)
 
 // --- a screen of bare names, drawn in columns ---------------------------------------------------
 

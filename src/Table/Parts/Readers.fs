@@ -428,6 +428,19 @@ module Readers =
         /// reads best in.
         let private titleInk = $"{Tint.HeadingInk} {Palette.ink Palette.bone}"
 
+        /// What two things side by side take off the width besides their own.
+        [<Literal>]
+        let private Apart = 2
+
+        /// What a rule takes off the width for the title on it: two of the line before it, one after,
+        /// and a space on either side.
+        [<Literal>]
+        let private Titled = 6
+
+        /// What a panel takes off the width for whatever is inside it.
+        [<Literal>]
+        let private Wall = 4
+
         /// What a panel takes off the width for a note inside it: a wall and a space of padding on
         /// either side, and a column more each side so a wrapped line never touches the wall.
         [<Literal>]
@@ -477,9 +490,43 @@ module Readers =
             panel.Expand <- wide
             panel :> IRenderable
 
-        let rec private render paint palette room wide scene : IRenderable list =
+        let private inside narrowed room = if narrowed then room - Wall else room
+
+        /// Things side by side, as many to a line as there is room for: each keeps the width it
+        /// comes to, and what will not fit goes under. A map squeezed to half a window is not a map.
+        let private flowing room (drawn: IRenderable list) =
+            let beside (parts: IRenderable list) =
+                match parts with
+                | [ alone ] -> alone
+                | parts ->
+                    let grid = Spectre.Console.Grid()
+
+                    for _ in parts do
+                        grid.AddColumn() |> ignore
+
+                    grid.AddRow(Array.ofList parts) :> IRenderable
+
+            drawn
+            |> List.fold
+                (fun lines part ->
+                    let wide = Tint.widest room part
+
+                    match lines with
+                    | (taken, parts) :: above when taken + Apart + wide <= room -> (taken + Apart + wide, part :: parts) :: above
+                    | _ -> (wide, [ part ]) :: lines)
+                []
+            |> List.rev
+            |> List.map (snd >> List.rev >> beside)
+
+        /// `narrowed` is whether there is less room than the game asked for. A screen given what it
+        /// asked for is laid out as its game laid it out, sharing the width evenly; one that is not
+        /// is let run down the window instead.
+        let rec private render paint palette narrowed room wide scene : IRenderable list =
             match scene with
             | Blank -> []
+            // A rule with too little room cuts its title short, and the title is what is worth having.
+            | Heading text when text.Length + Titled > room ->
+                Scene.folded room text |> List.map (esc >> Tint.wrap Tint.HeadingInk >> markup)
             | Heading text ->
                 let rule = Rule(Tint.wrap Tint.HeadingInk (esc text))
                 rule.Justification <- Justify.Left
@@ -488,8 +535,13 @@ module Readers =
             | Say text -> [ markup (line paint palette text) ]
             | Note text -> markup "" :: (Scene.wrap (room - Walls) text |> List.map (quietly >> markup))
             | Written text -> [ markup (paint palette text) ]
-            | Block(title, body) -> [ walled palette Tone.Plainly (Some title) (stacked paint palette room body) wide ]
-            | Stack parts -> [ stacked paint palette room parts ]
+            | Block(title, body) ->
+                [ walled palette Tone.Plainly (Some title) (stacked paint palette narrowed (inside narrowed room) body) wide ]
+            | Stack parts -> [ stacked paint palette narrowed room parts ]
+            | Beside parts when narrowed ->
+                parts
+                |> List.map (fun part -> stacked paint palette narrowed room [ part ])
+                |> flowing room
             | Beside parts ->
                 let share = max Narrowest (room / max 1 (List.length parts))
                 let grid = Spectre.Console.Grid()
@@ -499,7 +551,7 @@ module Readers =
 
                 grid.AddRow(
                     parts
-                    |> List.map (fun part -> stacked paint palette share [ part ])
+                    |> List.map (fun part -> stacked paint palette narrowed share [ part ])
                     |> Array.ofList
                 )
                 |> ignore
@@ -531,9 +583,9 @@ module Readers =
             | Walled(across, rows) -> [ grid paint palette across rows ]
             | Tile(title, tone, body) ->
                 match title with
-                | Some _ -> [ walled palette tone title (spread paint palette room wide body) wide ]
-                | None -> [ spread paint palette room wide body ]
-            | Patch(_, _, body) -> [ stacked paint palette room body ]
+                | Some _ -> [ walled palette tone title (spread paint palette narrowed (inside narrowed room) wide body) wide ]
+                | None -> [ spread paint palette narrowed room wide body ]
+            | Patch(_, _, body) -> [ stacked paint palette narrowed room body ]
             | Big text -> [ markup (Tint.wrap Tint.HeadingInk (span paint palette text)) ]
             | Does(caption, _, tone) -> [ markup (span paint palette { Text = caption; Tone = tone }) ]
             | Field(legend, rows) ->
@@ -544,16 +596,17 @@ module Readers =
                     rows
                 |> List.map markup
 
-        and private spread paint palette room wide parts =
-            Spectre.Console.Rows(parts |> List.collect (render paint palette room wide)) :> IRenderable
+        and private spread paint palette narrowed room wide parts =
+            Spectre.Console.Rows(parts |> List.collect (render paint palette narrowed room wide)) :> IRenderable
 
-        and private stacked paint palette room parts = spread paint palette room false parts
+        and private stacked paint palette narrowed room parts =
+            spread paint palette narrowed room false parts
 
         and private grid paint palette across rows =
             let inner = max across Cell
 
             let roomy cell =
-                Spectre.Console.Rows([ markup " " ] @ render paint palette inner true cell @ [ markup " " ]) :> IRenderable
+                Spectre.Console.Rows([ markup " " ] @ render paint palette false inner true cell @ [ markup " " ]) :> IRenderable
 
             let walled columns (rows: IRenderable list list) =
                 let table = Table()
@@ -590,10 +643,15 @@ module Readers =
                 )
                 :> IRenderable
 
-        let screen paint width palette scene =
-            render paint palette width true scene
+        /// A screen drawn `width` across, or `room` where there is less than that.
+        let fitted paint width room palette scene =
+            let across = min width room
+
+            render paint palette (across < width) across true scene
             |> Spectre.Console.Rows
-            |> Tint.renderAt width
+            |> Tint.renderAt across
+
+        let screen paint width palette scene = fitted paint width width palette scene
 
 
     module Pages =
@@ -724,7 +782,9 @@ module Readers =
         let markup = Tint.markup scenes.Marking
 
         fun palette ->
-            let inPanels = Panels.screen markup scenes.Width palette
+            // Asked of the window at every drawing, because a window can be made another size.
+            let inPanels scene =
+                Panels.fitted markup scenes.Width (Screens.within scenes.Width) palette scene
 
             [ { Name = "plain"
                 Describe = "plain text, and nothing this terminal has to understand"
