@@ -25,7 +25,8 @@ A console is a name — a terminal's its SignalR connection id, a page's `page-`
 cookie — and a table tells the two apart only by `Shown`: `AtATerminal` views for one, `InABrowser`
 for the other. Everything a table says is a `Post` ([Posts.fs](../Table/Parts/Posts.fs)),
 `{ To: console; Say: ToPlayer }`, where `ToPlayer` is `Seated` of a seat and its token, `Screen`,
-`Told`, `TurnedAway`, `GotUp`, `Nudged`, `Rang` of a `Sound`, or `Heeded`. `Wire.deliver` in
+`Steered` — a screen with the rows it is steered by, for a console that has said how wide its window
+is — `Told`, `TurnedAway`, `GotUp`, `Nudged`, `Rang` of a `Sound`, or `Heeded`. `Wire.deliver` in
 `Server.fs` puts a page's posts on its stream and turns a terminal's into the hub calls named in
 `Protocol.Call`. `Heeded` empties a page's `#told` and is no call at all for a terminal.
 
@@ -56,7 +57,10 @@ alone; `save` is told the table writes the record itself. Of a `Send`, `undo` an
 refused, since walking a game back would show a hand the seat is not meant to see, and so are
 `restart` and `players n`. A move is taken from the seat `Rules.Active` names and from nobody else
 — "It is Player 1's turn." — unless the game's `Pulse.Free` says the clock has freed every seat to
-steer. A move that is taken goes through `Update.update` and the machines answer; the posts are
+steer. `Lobby.window console across` is a console saying how wide its window is, before it sits down
+and whenever that changes. The table keeps it by console, draws that console's view to it
+(`View.within`), and sends it boards as `Steered`, with what the game's `Steering` answers for that
+seat written out by [Carried.fs](../Table/Parts/Carried.fs). A move that is taken goes through `Update.update` and the machines answer; the posts are
 everybody drawn again, `Heeded` to the console that spoke, the board's sounds (`Rings`, only for a
 move that happened, only to seats not hushed) and a nudge to the seat now to act, not to the
 console that spoke.
@@ -70,7 +74,7 @@ a house sweeps and lists by.
 
 `Table` is an interface with no type parameters, so a house can hold a list of them: `Sits` with a
 console's name, the token to offer it, the token it is resuming with, its `Shown`, and its view and
-palette as words; `Said` and `Left`; `Beats`, giving the posts and when the next beat is due; and
+palette as words; `Said`, `Window` and `Left`; `Beats`, giving the posts and when the next beat is due; and
 `Standing`. `Table.sits` is the one place a seat token is made, by `Reach.minted`: the same twelve
 letters as a word at the door, since it is what a player types after `--token`.
 
@@ -148,7 +152,7 @@ The routes:
 
 The route value is `table` rather than `id`, which SignalR also uses as a query value on the same
 address, and the board sits under `/at` so that the page and the hub are never mapped at one path.
-`TableHub` is the hub: `Join(token, view, palette)` and `Say(line)` each ask `Finding` for the table
+`TableHub` is the hub: `Window(across)`, `Join(token, view, palette)` and `Say(line)` each ask `Finding` for the table
 and, at a name the house does not know, say so as `TurnedAway` and abort the connection rather than
 dropping it in silence; a disconnection is `Left`.
 
@@ -209,10 +213,23 @@ as given — with the path `/table`, or `/table/<name>` at a house, and the word
 `X-Table-Code` header. Starting is tried 3 times, 2 seconds apart, when nothing answers; a door's
 401, 403 or 429 is said in words, and any other status is "not a table". Once connected it calls
 `Join` with the token it was given, the view's name and its palette written as words, and `Seated`
-prints the whole `join --token` line that brings it back. Lines are read from stdin on a background
-thread and sent with `Say`; `Nudged` rings the bell and marks the window title.
+says the whole `join --token` line that brings it back. `Nudged` rings the bell and marks the window
+title.
 
-Reconnection is the client library's, with a policy that doubles from a second up to half a minute
+With keys to press and a window to draw in, it calls `Window` before `Join`, and steers what it is
+sent with `Screens.askingAs`, the loop a board at one keyboard is steered by. What arrives lands in
+`Hearing` on the connection's threads and is drawn on the one that reads the keys, which looks for a
+change between presses: the new board goes under whoever is at it, with the list they had open and the
+line they were typing kept. What was said on sitting down stays until play begins and a line is sent,
+so at the machine that opened the table the address the others need is not drawn over. A pipe at
+either end has neither, so lines are read from stdin on a background thread and what comes is printed.
+
+`Window` is also how the two ends tell each other's age apart. A console from before it never says it
+and is sent `Screen`. A table from before it has no such call, which the console takes as its answer
+and types its lines at whatever it is sent, folded to its window.
+
+`quit` at a table that does not answer gets up from it all the same, saying that the table was not
+told. Reconnection is the client library's, with a policy that doubles from a second up to half a minute
 and then keeps trying for as long as the console is left running. The connection comes back with a
 new id, which is a new console to the table, so on reconnecting the client sits down again with its
 token: the token, not the connection, is what says who you are. It ends when the table has nothing

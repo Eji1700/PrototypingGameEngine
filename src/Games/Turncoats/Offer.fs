@@ -27,7 +27,8 @@ module Offer =
             Answer = answering id Render.explainRule
             Rules = Render.help
             Says = id
-            Waiting = Render.waiting }
+            Waiting = Render.waiting
+            Within = None }
 
           { Name = "rich"
             Describe = "panels, charts and colour, for a terminal that can show them"
@@ -38,7 +39,8 @@ module Offer =
             Answer = answering (Ink.paint palette) (Rich.ruling palette)
             Rules = Rich.rules palette
             Says = Ink.paint palette
-            Waiting = Rich.waiting palette }
+            Waiting = Rich.waiting palette
+            Within = None }
 
           { Name = "html"
             Describe = "a page, for a player reading in a browser"
@@ -49,7 +51,8 @@ module Offer =
             Answer = answering Html.says Html.ruling
             Rules = Html.rules
             Says = Html.says
-            Waiting = Html.waiting } ]
+            Waiting = Html.waiting
+            Within = None } ]
 
 
     let playable: Playable<Move, Session, Notice> =

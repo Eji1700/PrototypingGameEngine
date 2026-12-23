@@ -1720,9 +1720,17 @@ report
     (scrollKeys |> List.map (scrolledBy (Keys.standing (Keys.steered outer) [])))
 
 report
-    "and while a line is typed they leave it as it was"
-    (List.replicate 4 (Error(Keys.Open "ab")))
+    "and while a line is typed the page keys still scroll, being no letter of it, and home and end do not"
+    [ Ok(Keys.Windowful 1)
+      Ok(Keys.Windowful -1)
+      Error(Keys.Open "ab")
+      Error(Keys.Open "ab") ]
     (scrollKeys |> List.map (scrolledBy typingAb))
+
+report
+    "and the prompt over a board that was cut says so"
+    [ "  PageUp PageDown scroll   Esc leaves the line"; "> ab_" ]
+    (Keys.prompt 80 Keymap.standard true typingAb)
 
 report
     "k scrolls a board down a windowful and i scrolls it up, as the page keys do"

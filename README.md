@@ -351,9 +351,14 @@ its player can come back to it — the client prints the `join --token` line tha
 reconnects with it by itself. `quit` at a table is the same: the seat is kept and the game waits.
 The table stands until whoever opened it presses Ctrl+C.
 
-The table is the only thing that holds the game. A client sends the line that was typed and prints
-the board it is sent back, drawn for that seat and no other, so a client cannot show anybody
-something they should not see. Three things a table refuses that one keyboard allows: a move out
+A terminal that joins is steered like one keyboard: the same letters walk the same rows, and a board
+is drawn to fit that window and drawn again when it is made another size or somebody else moves. A
+line half typed stays where it is while the board changes behind it. At a game with nothing to steer
+by, the prompt is open from the start.
+
+The table is the only thing that holds the game. A client sends the line that was typed or that a
+key stands for, and draws the board it is sent back, made for that seat and no other, so a client
+cannot show anybody something they should not see. Three things a table refuses that one keyboard allows: a move out
 of turn, `undo` and `redo` — walking a game back and forward is a way of reading what is hidden —
 and `restart`. A game of turns takes a move from whoever is to play; a board on a clock takes a
 steer from anybody.

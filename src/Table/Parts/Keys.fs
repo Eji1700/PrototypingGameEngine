@@ -407,6 +407,11 @@ module Keys =
         | ConsoleKey.Backspace when line = "" -> shut ()
         | ConsoleKey.Backspace -> opened (line.Substring(0, line.Length - 1))
         | ConsoleKey.Spacebar -> opened (line + " ")
+
+        // The page keys are no letter anybody types, so a board can be read to its foot without
+        // giving up the line.
+        | ConsoleKey.PageDown -> Scrolling(standing, Windowful 1)
+        | ConsoleKey.PageUp -> Scrolling(standing, Windowful -1)
         | _ when Char.IsControl key.KeyChar -> Steering standing
         | _ -> opened (line + string key.KeyChar)
 
@@ -551,8 +556,11 @@ module Keys =
             $"{letter first} {letter second} {does}"
 
         match standing.Prompt with
-        | Open line when line.Length + 3 > room -> [ $"> ...{line.Substring(line.Length + 6 - room)}_" ]
-        | Open line -> [ $"> {line}_" ]
+        | Open line ->
+            [ if cut then
+                  yield! hinting room [ "PageUp PageDown scroll"; "Esc leaves the line" ]
+
+              if line.Length + 3 > room then $"> ...{line.Substring(line.Length + 6 - room)}_" else $"> {line}_" ]
         | Offering _ ->
             Scene.folded room $"  Ready? {letter Seal} or Enter seals it, anything else does not."
             @ [ "> " ]

@@ -304,6 +304,11 @@ Two things it found that are worth writing down and are not seam:
   a second.
 - **`Playable.opening`** (`ed699a6`). A helper, not a member: the menu and the command line both
   have to open a game the way it was left, and two answers to that would be two defaults.
+- **`View.Within`** (EndTimes, 2026-12-22). A field on `View`, which `Readers.views` fills in, so no
+  game built on it writes anything. A board joined from another machine is drawn at the table and
+  read in a window the table cannot see, and EndTimes at 112 columns was shredded in one of 80. The
+  console says how wide it is and the table draws it that view. `None` is an answer: Turncoats draws
+  its own views and they are as wide as they are.
 - **The record's `format` line** (2026-08-23). Not asked for by a game — asked for by the engine
   being packaged and versioned apart from the games built on it, so a record written by one
   version will be read by another.

@@ -47,10 +47,15 @@ module Sound =
 /// `Heeded` goes to the console whose line moved the game, however it was sent. What the table had
 /// told it was the answer to an earlier line, and a page that keeps that beside the new board shows
 /// a card about a game that has since moved on. A terminal has scrolled it away already.
+///
+/// `Steered` is a `Screen` to a console that has said how wide its window is, which is one that can
+/// walk rows: the board, and under it what `Carried` makes of the rows, or nothing for a board that
+/// has none.
 [<RequireQualifiedAccess>]
 type ToPlayer =
     | Seated of seat: int * token: string
     | Screen of text: string
+    | Steered of text: string * rows: string
     | Told of text: string
     | TurnedAway of why: string
     | GotUp of said: string

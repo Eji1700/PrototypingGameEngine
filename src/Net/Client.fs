@@ -36,6 +36,54 @@ module Client =
 
     let private wait (task: Task) = task.GetAwaiter().GetResult()
 
+    /// What the table has said to a console that draws it, which is two threads' business: it arrives
+    /// on one and is drawn on another. `Begun` is whether a board has come to be played on, rather
+    /// than the one that says who the table is waiting for, and until it has, what was said on
+    /// arriving stays up whatever is typed - it is what the others are to be told, at the machine
+    /// that opened the table.
+    [<NoComparison; NoEquality>]
+    type private Standing =
+        {
+            Board: string
+            Rows: Keys.Steered option
+            Said: string list
+            Begun: bool
+
+            /// The table has nothing more for this console, and what was `Said` is the last of it.
+            Over: bool
+            Changes: int
+        }
+
+    type private Hearing(opening: string list) =
+        let gate = obj ()
+
+        let mutable standing =
+            { Board = ""
+              Rows = None
+              Said = opening
+              Begun = false
+              Over = false
+              Changes = 0 }
+
+        member _.Change change =
+            lock gate (fun () ->
+                standing <-
+                    { change standing with
+                        Changes = standing.Changes + 1 })
+
+        member _.Now = lock gate (fun () -> standing)
+
+        member this.Told text =
+            this.Change(fun was -> { was with Said = was.Said @ [ text ] })
+
+        /// A line has been sent, so what is said from here is the answer to it.
+        member this.Spoken() =
+            this.Change(fun was -> if was.Begun then { was with Said = [] } else was)
+
+    /// How long a window has to have been one size before the table is told of it, so that dragging
+    /// its corner across the desktop is one thing said rather than fifty.
+    let private Settled = 80
+
     /// The status a door answered with, wherever the client library buried it - which is what says
     /// whether the table refused us or nothing answered at all.
     let rec private statusOf (problem: exn) =
@@ -47,7 +95,24 @@ module Client =
             | null -> None
             | inner -> statusOf inner
 
-    let join game given resuming code table rings (chosen: View<_, _, _>) =
+    /// Sits down at a table and stays until it is over. `before` is what to keep in sight until
+    /// play begins, for whoever opened the table at this same machine.
+    ///
+    /// A console with keys to press and a window to draw in says how wide that is, and is sent boards
+    /// with their rows, to be steered as they are at one keyboard. One without - a pipe at either end
+    /// - prints what it is sent and reads lines.
+    let join game given resuming code table rings before (chosen: View<_, _, _>) =
+        let drawing = Screens.steering () && not System.Console.IsOutputRedirected
+        let hearing = Hearing before
+
+        /// Something said: under the board where there is one drawn, and otherwise printed.
+        let said lines =
+            if drawing then
+                hearing.Told(String.concat Environment.NewLine lines)
+            else
+                printfn ""
+                lines |> List.iter (printfn "%s")
+
         let where =
             match table with
             | Some name -> $"{Protocol.Path}/{name}"
@@ -82,41 +147,93 @@ module Client =
         let over = new ManualResetEventSlim(false)
         let turned = ref false
 
-        let sitDown () =
-            connection.InvokeAsync(Protocol.Call.Join, box token.Value, box chosen.Name, box (Palette.write chosen.Palette))
+        // How wide this window was when the table was last told, or nothing where there is no telling
+        // it: no window, or a table from before one could be told.
+        let told = ref None
+
+        let sitDown () : Task =
+            task {
+                if drawing then
+                    let across = Screens.across ()
+
+                    try
+                        do! connection.InvokeAsync(Protocol.Call.Window, box across)
+                        told.Value <- Some across
+                    with :? Microsoft.AspNetCore.SignalR.HubException ->
+                        told.Value <- None
+
+                do!
+                    connection.InvokeAsync(
+                        Protocol.Call.Join,
+                        box token.Value,
+                        box chosen.Name,
+                        box (Palette.write chosen.Palette)
+                    )
+            }
+
+        let again () =
+            Launch.written game (Launch.Join(given, Some token.Value, code, table))
+
+        let finish why =
+            if drawing then hearing.Change(fun was -> { was with Said = why; Over = true }) else said why
+
+            over.Set()
 
         connection.On<int, string>(
             Protocol.Call.Seated,
             fun seat mine ->
-                token.Value <- mine
-                printfn ""
-                printfn "You are at seat %d. If you drop, this brings you back to it:" seat
-                printfn ""
-                printfn "  %s" (Launch.written game (Launch.Join(given, Some mine, code, table)))
+                // Sitting down again at the seat it had is nothing to be told twice.
+                if not drawing || token.Value <> mine then
+                    token.Value <- mine
+
+                    said
+                        [ $"You are at seat {seat}. If you drop, this brings you back to it:"
+                          ""
+                          $"  {again ()}" ]
         )
         |> ignore
 
-        connection.On<string>(Protocol.Call.Screen, show) |> ignore
+        let shown board rows begun =
+            if drawing then
+                hearing.Change(fun was ->
+                    { was with
+                        Board = board
+                        Rows = rows
+                        Begun = was.Begun || begun })
+            else
+                show board
 
-        connection.On<string>(Protocol.Call.Told, fun text -> show (text + Environment.NewLine))
+        // A table that has not been told of a window sends every board as a `Screen`, and says
+        // nothing of whether play has begun.
+        connection.On<string>(Protocol.Call.Screen, (fun board -> shown board None (Option.isNone told.Value)))
+        |> ignore
+
+        connection.On<string, string>(Protocol.Call.Steered, (fun board rows -> shown board (Carried.read rows) true))
+        |> ignore
+
+        connection.On<string>(
+            Protocol.Call.Told,
+            fun text -> if drawing then hearing.Told text else show (text + Environment.NewLine)
+        )
         |> ignore
 
         connection.On<string>(
             Protocol.Call.TurnedAway,
             fun why ->
-                printfn ""
-                printfn "%s" why
                 turned.Value <- true
-                over.Set()
+                finish [ why ]
         )
         |> ignore
 
         connection.On<string>(
             Protocol.Call.GotUp,
-            fun said ->
-                printfn ""
-                printfn "%s" said
-                over.Set()
+            fun (why: string) ->
+                // The line was given when the seat was, and has been drawn over since.
+                finish
+                    [ why
+                      if drawing then
+                          ""
+                          $"  {again ()}" ]
         )
         |> ignore
 
@@ -135,16 +252,20 @@ module Client =
         |> ignore
 
         connection.add_Reconnecting (fun _ ->
-            printfn ""
-            printfn "The table stopped answering. Your seat is kept - still trying to reach it."
-            show ""
+            said [ "The table stopped answering. Your seat is kept - still trying to reach it." ]
+            if not drawing then show ""
             Task.CompletedTask)
 
         // The connection comes back with a new id, so the table has no idea it is the same console.
         // Sitting down again with the token it was given is what claims the same seat back.
         connection.add_Reconnected (fun _ ->
-            printfn ""
-            printfn "Back at the table."
+            if drawing then
+                hearing.Change(fun was ->
+                    { was with
+                        Said = [ "Back at the table." ] })
+            else
+                said [ "Back at the table." ]
+
             sitDown ())
 
         let rec arriving attempts =
@@ -181,32 +302,94 @@ module Client =
 
         wait (sitDown ())
 
+        let say line =
+            looked ()
+
+            try
+                wait (connection.InvokeAsync(Protocol.Call.Say, box line))
+            with _ ->
+                match Playable.read game line with
+                // Getting up from a table that cannot be reached is still getting up.
+                | Ok Leave when not over.IsSet ->
+                    finish
+                        [ "The table is not answering, so it has not been told you are up. Your seat is kept:"
+                          ""
+                          $"  {again ()}" ]
+                | _ when over.IsSet -> ()
+                | _ ->
+                    said [ "That did not reach the table. Say it again in a moment." ]
+                    if not drawing then show ""
+
         let rec reading () =
             match System.Console.ReadLine() with
             | null -> ()
             | line ->
-                looked ()
-
-                try
-                    wait (connection.InvokeAsync(Protocol.Call.Say, box line))
-                with _ ->
-                    if not over.IsSet then
-                        printfn ""
-                        printfn "That did not reach the table. Say it again in a moment."
-                        show ""
-
+                say line
                 if not over.IsSet then reading ()
 
-        let hands =
-            Thread(
-                ThreadStart(fun () ->
-                    reading ()
-                    over.Set()),
-                IsBackground = true
-            )
+        // A window made another size is told to the table, which answers with a board that fits it.
+        // Until that comes, the last one is folded into it.
+        let telling () =
+            match told.Value with
+            | Some was when was <> Screens.across () ->
+                let rec settled was =
+                    Thread.Sleep Settled
+                    let now = Screens.across ()
+                    if now = was then now else settled now
 
-        hands.Start()
-        over.Wait()
+                let across = settled (Screens.across ())
+                told.Value <- Some across
+
+                // Out of reach just now, it is told on sitting down again.
+                try
+                    connection.SendAsync(Protocol.Call.Window, box across) |> ignore
+                with _ ->
+                    ()
+            | Some _
+            | None -> ()
+
+        let drawn = ref 0
+
+        let before () =
+            telling ()
+            let now = hearing.Now
+            drawn.Value <- now.Changes
+
+            if now.Over then
+                None
+            else
+                Some
+                    { Above = now.Board
+                      Said = String.concat Environment.NewLine now.Said
+                      Rows = now.Rows }
+
+        let stirred () = hearing.Now.Changes <> drawn.Value
+
+        let rec steering at =
+            match Screens.askingAs chosen.Says before stirred at with
+            | None, _ -> ()
+            | Some line, at when Commands.refreshes line -> steering at
+            | Some line, at ->
+                hearing.Spoken()
+                say line
+                steering at
+
+        if drawing then
+            steering []
+            Screens.cleared ()
+            hearing.Now.Said |> List.iter (printfn "%s")
+        else
+            let hands =
+                Thread(
+                    ThreadStart(fun () ->
+                        reading ()
+                        over.Set()),
+                    IsBackground = true
+                )
+
+            hands.Start()
+            over.Wait()
+
         wait (connection.StopAsync())
         looked ()
         if turned.Value then 1 else 0

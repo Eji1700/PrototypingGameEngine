@@ -32,6 +32,7 @@ module Wire =
             match post.Say with
             | ToPlayer.Seated(seat, token) -> console.SendAsync(Protocol.Call.Seated, box seat, box token)
             | ToPlayer.Screen text -> console.SendAsync(Protocol.Call.Screen, box text)
+            | ToPlayer.Steered(text, rows) -> console.SendAsync(Protocol.Call.Steered, box text, box rows)
             | ToPlayer.Told text -> console.SendAsync(Protocol.Call.Told, box text)
             | ToPlayer.TurnedAway why -> console.SendAsync(Protocol.Call.TurnedAway, box why)
             | ToPlayer.GotUp said -> console.SendAsync(Protocol.Call.GotUp, box said)
@@ -68,6 +69,11 @@ type TableHub(finding: Finding, pages: Pages) =
 
         Table.sits table this.Context.ConnectionId resuming AtATerminal view palette
         |> deliver this.Clients
+
+    member this.Window(across: int) =
+        match this.Theirs with
+        | None -> Task.CompletedTask
+        | Some table -> table.Window(this.Context.ConnectionId, across) |> deliver this.Clients
 
     member this.Say(line: string) =
         match this.Theirs with
@@ -268,14 +274,16 @@ module Server =
                 keeping (pulse.Every(Model.state model)) table.Beats (fun posts ->
                     Wire.deliver hub.Clients pages posts |> ignore))
 
-        Announce.hosted game reach sitters (Option.isSome playing) (network ())
-        |> List.iter (printfn "%s")
+        let announced =
+            Announce.hosted game reach sitters (Option.isSome playing) (network ())
+
+        announced |> List.iter (printfn "%s")
 
         match playing with
         | None -> app.Run()
         | Some playing ->
             app.Start()
-            playing ()
+            playing announced
             app.WaitForShutdown()
 
         clock |> Option.iter (fun timer -> timer.Dispose())

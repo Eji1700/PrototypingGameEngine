@@ -54,6 +54,7 @@ module Browser =
     let private saying =
         function
         | ToPlayer.Screen text
+        | ToPlayer.Steered(text, _)
         | ToPlayer.Told text -> Some(Piece text)
         | ToPlayer.TurnedAway why -> Some(Piece(Page.says why))
         | ToPlayer.GotUp said -> Some(Piece(Page.says said))

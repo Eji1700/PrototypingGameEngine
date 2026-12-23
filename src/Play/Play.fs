@@ -39,6 +39,7 @@ let private tell rings posts =
             | ToPlayer.Rang sound -> Sound.worthABell sound
             | ToPlayer.Seated _
             | ToPlayer.Screen _
+            | ToPlayer.Steered _
             | ToPlayer.Told _
             | ToPlayer.TurnedAway _
             | ToPlayer.GotUp _
@@ -55,6 +56,7 @@ let private tell rings posts =
         | ToPlayer.Nudged
         | ToPlayer.Rang _
         | ToPlayer.Screen _
+        | ToPlayer.Steered _
         | ToPlayer.Seated _
         | ToPlayer.Heeded -> None)
 
@@ -304,8 +306,8 @@ let private hostFor game view rings reach (model, sitters, stamp) =
         if mine = 0 then
             None
         else
-            Some(fun () ->
-                match Client.join game (Reach.at reach "localhost") None (Reach.word reach) None rings view with
+            Some(fun announced ->
+                match Client.join game (Reach.at reach "localhost") None (Reach.word reach) None rings announced view with
                 | 0 ->
                     printfn ""
                     printfn "  The table is still open to whoever else is at it. Ctrl+C closes it."
@@ -492,7 +494,7 @@ let private starting settled choice =
     | Menu.Host(sitters, seed, reach) ->
         dealing sitters seed
         |> Result.map (fun table -> Done(hostFor game view settled.Rings (reach |> Option.defaultWith Reach.fresh) table))
-    | Menu.Join(address, code) -> Ok(Done(Client.join game address None code None settled.Rings view))
+    | Menu.Join(address, code) -> Ok(Done(Client.join game address None code None settled.Rings [] view))
     | Menu.Replay path ->
         takeUp game path
         |> Result.map (fun (model, sitters, stamp) -> Play(settled, model, sitters, stamp |> Option.defaultWith (stamping game)))
@@ -712,7 +714,7 @@ let private opening settled launch =
             play settled sitters stamp model)
     | Launch.Serve(start, reach) -> table Here start |> onward (serveFor game view.Palette reach)
     | Launch.Host(start, reach) -> table Elsewhere start |> onward (hostFor game view settled.Rings reach)
-    | Launch.Join(address, token, code, table) -> Client.join game address token code table settled.Rings view
+    | Launch.Join(address, token, code, table) -> Client.join game address token code table settled.Rings [] view
     | Launch.House(reach, filling) ->
         let hosting = Net.Hosting.of' settled.Ways clockSeed (fun game -> stamping game ())
 

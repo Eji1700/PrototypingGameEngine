@@ -32,6 +32,14 @@ type private Reading =
 /// and shutting it again gives back the board as it was left.
 type private Held = { Board: int; List: Reading }
 
+/// What a console is steered over: a board already drawn, what was last said to it, and the rows it
+/// is steered by. A board with none is one to type at, and its prompt opens by itself.
+[<NoComparison; NoEquality>]
+type Before =
+    { Above: string
+      Said: string
+      Rows: Keys.Steered option }
+
 module Screens =
 
     let nothing =
@@ -86,7 +94,7 @@ module Screens =
     [<Literal>]
     let private Usual = 80
 
-    let private across () =
+    let across () =
         try
             max Narrowest (System.Console.WindowWidth - 1)
         with _ ->
@@ -183,15 +191,16 @@ module Screens =
         with _ ->
             0, 0
 
-    /// The next key, or nothing if the window stops being the size it `was` first.
-    let rec private pressedIn was =
+    /// The next key, or nothing if the window stops being the size it `was` first, or what is on it
+    /// is no longer what there is to show.
+    let rec private pressedIn was (stirred: unit -> bool) =
         if System.Console.KeyAvailable then
             Some(System.Console.ReadKey true)
-        elif size () <> was then
+        elif size () <> was || stirred () then
             None
         else
             System.Threading.Thread.Sleep Glance
-            pressedIn was
+            pressedIn was stirred
 
     /// The fewest lines a window is taken to have. A terminal that answers with fewer - or with
     /// none, mid-resize - is given eight, which is too few to cut a board to, so the board is drawn
@@ -265,6 +274,16 @@ module Screens =
         // the head is left there with nothing past it, rather than lose the title for the sake of it.
         if last <= spare - 2 then 0 else min first (min (length - 1) (last + Ahead) - spare + 3)
 
+    /// A board with nothing on it to steer by, which draws no list under it.
+    let private nothingToSteer =
+        { Keys.steered
+              { Title = ""
+                Prose = []
+                Rows = []
+                Note = []
+                Backs = None } with
+            Shown = true }
+
     /// A screen to steer by its keys - unless input is coming from somewhere that has no keys to
     /// press, in which case the screen is printed once and a line is read.
     ///
@@ -274,7 +293,12 @@ module Screens =
     /// second pass eats them. A menu has nothing drawn for it and answers "". It is a function
     /// because it is drawn to the window, and is asked for again whenever the window is made another
     /// size.
-    let askingOver (says: string -> string) said (above: unit -> string) (board: Keys.Steered) at =
+    ///
+    /// All of it is asked for again whenever it has `stirred`, which is how a board that other people
+    /// are moving is steered: the new one is drawn under whoever is at it, with the list they had
+    /// open still open and the line they were typing still there. Nothing to ask over any more, and
+    /// it comes back with no line.
+    let askingAs (says: string -> string) (before: unit -> Before option) stirred at =
         let lines (text: string) =
             text.Replace("\r\n", "\n").Split '\n' |> Array.toList
 
@@ -286,8 +310,9 @@ module Screens =
         // Answers with the frame, how far down it was drawn, and what a scroll makes of that: only
         // the frame knows the room and which of the two it cut, and the scroll is kept as drawn so
         // that a press past either end is not one more to press back.
-        let frame above standing index held =
+        let frame (before: Before) standing index held =
             let showing, _ = Keys.facing standing
+            let above, said, board = before.Above, before.Said, standing.Board
 
             let list, marked =
                 if board.Shown && List.length standing.Stack = 1 then
@@ -404,28 +429,61 @@ module Screens =
         // that changes under the drawing is drawn again rather than missed.
         let sized () =
             let size = size ()
-            size, above ()
+            before () |> Option.map (fun before -> size, before)
+
+        // Where somebody is at the board there is now, who was at `path` with `prompt` on the last.
+        // A board to type at has the keyboard from the start, and one with rows on it takes it back
+        // from a line nobody had begun. Before there is any board there is nothing to type at, and a
+        // key pressed early is not the beginning of a line. A turn that was asked about is asked about again only if it
+        // is the same thing being sealed.
+        let typedAt (before: Before) =
+            Option.isNone before.Rows && before.Above <> ""
+
+        let stood (before: Before) path (was: (Before * Keys.Prompt) option) =
+            let board = before.Rows |> Option.defaultValue nothingToSteer
+            let standing = Keys.standing board path
+
+            let prompt =
+                match was with
+                | None -> if typedAt before then Keys.Open "" else Keys.Shut
+                | Some(last, Keys.Shut) when typedAt before && not (typedAt last) -> Keys.Open ""
+                | Some(last, Keys.Open "") when typedAt last && not (typedAt before) -> Keys.Shut
+                | Some(_, Keys.Offering seal) when board.Seals <> Some seal -> Keys.Shut
+                | Some(_, prompt) -> prompt
+
+            { standing with Prompt = prompt }
 
         let top = { Board = 0; List = Arrived }
 
         // The scroll is held here and nowhere else: whatever answers a line is drawn afresh, and may
         // be another page, so it is read from its head again.
         let rec steer drawn board standing held =
-            let was, above = board
+            let was, before = board
             let _, index = Keys.facing standing
-            let text, held, turned = frame above standing (Some index) held
+            let text, held, turned = frame before standing (Some index) held
 
             // Drawn over rather than cleared and written again. Clearing first and then writing more
             // lines than the window holds is what made a tall screen arrive in pieces: the terminal
             // scrolled what had just been cleared, and the eye caught the halves.
             let drawn = redrawn drawn text
 
-            match pressedIn was with
-            // Wiped whatever `redrawn` would make of it: a window being dragged can change again
-            // between the measuring and the drawing, and then what is on it is no size anybody knows.
+            match pressedIn was stirred with
             | None ->
-                cleared ()
-                steer nothing (sized ()) standing held
+                let path = Keys.path standing
+
+                match sized () with
+                | None -> None, path
+                | Some(now, next) ->
+                    let standing = stood next path (Some(before, standing.Prompt))
+
+                    // Wiped whatever `redrawn` would make of it: a window being dragged can change
+                    // again between the measuring and the drawing, and then what is on it is no size
+                    // anybody knows.
+                    if now <> was then
+                        cleared ()
+                        steer nothing (now, next) standing held
+                    else
+                        steer drawn (now, next) standing held
             | Some key ->
 
             match Keys.answer (lettering ()) key standing with
@@ -435,18 +493,32 @@ module Screens =
             | Keys.Scrolling(next, scroll) -> steer drawn board next (turned scroll)
             | Keys.Answered(line, standing) -> Some line, Keys.path standing
 
-        if steering () then
+        match sized () with
+        | None -> None, at
+        | Some(size, before) when steering () ->
             // Cleared once, and drawn over from then on. The first frame has whatever was on the
             // terminal before it under it; every frame after is written over the last.
             cleared ()
-            steer nothing (sized ()) (Keys.standing board at) top
-        else
-            let text, _, _ = frame (above ()) (Keys.standing board at) None top
+            steer nothing (size, before) (stood before at None) top
+        | Some(_, before) ->
+            let text, _, _ = frame before (stood before at None) None top
             printf "%s" text
 
             match System.Console.ReadLine() with
             | null -> None, at
             | line -> Some line, at
+
+    /// The same, over a board nobody else is moving.
+    let askingOver says said (above: unit -> string) (board: Keys.Steered) at =
+        askingAs
+            says
+            (fun () ->
+                Some
+                    { Above = above ()
+                      Said = said
+                      Rows = Some board })
+            (fun () -> false)
+            at
 
     /// The same, for a screen that is the whole of what is on the terminal - which is every menu.
     let asking says said screen at =

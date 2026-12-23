@@ -28,6 +28,7 @@
 #load "../src/Table/Parts/Settings.fs"
 #load "../src/Table/Parts/Reach.fs"
 #load "../src/Table/Parts/Keys.fs"
+#load "../src/Table/Parts/Carried.fs"
 #load "../src/Table/Parts/Commands.fs"
 #load "../src/Table/Parts/View.fs"
 #load "../src/Table/Parts/Seating.fs"

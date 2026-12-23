@@ -908,6 +908,7 @@ let against (game: Playable<'Move, 'State, 'Notice>) seats (lines: string list) 
             match post.Say with
             | ToPlayer.Told text
             | ToPlayer.Screen text
+            | ToPlayer.Steered(text, _)
             | ToPlayer.TurnedAway text
             | ToPlayer.GotUp text -> Some text
             | ToPlayer.Seated(seat, _) -> Some $"seated at {seat}"

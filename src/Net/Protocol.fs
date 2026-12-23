@@ -24,11 +24,21 @@ module Protocol =
         [<Literal>]
         let Say = "Say"
 
+        /// How many columns across a console's window is, said before `Join` and whenever it changes.
+        /// Saying it is also how a console says it can walk rows, and is sent `Steered` rather than
+        /// `Screen`: one from before there was such a thing never says it, and a table from before
+        /// there was has no such call, which a console takes as its answer and types its lines.
+        [<Literal>]
+        let Window = "Window"
+
         [<Literal>]
         let Seated = "Seated"
 
         [<Literal>]
         let Screen = "Screen"
+
+        [<Literal>]
+        let Steered = "Steered"
 
         [<Literal>]
         let Told = "Told"

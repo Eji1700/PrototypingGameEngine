@@ -26,6 +26,7 @@ let private heard console posts =
         match post.Say with
         | ToPlayer.Told text
         | ToPlayer.Screen text
+        | ToPlayer.Steered(text, _)
         | ToPlayer.TurnedAway text
         | ToPlayer.GotUp text -> text
         | ToPlayer.Seated(seat, token) -> $"seated at {seat} holding {token}"

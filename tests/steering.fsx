@@ -409,4 +409,150 @@ report
 // meets the rows as well.
 Conforms.against steering 2 [ "5"; "1"; "9"; "3" ]
 
+
+
+// --- a console at another machine ----------------------------------------------------------------
+
+// A board's rows go to it as text, and what matters of them is that every key sends there what it
+// sends here. So the two are walked by the same keys and asked what they answered.
+let private pressed letter =
+    ConsoleKeyInfo(letter, ConsoleKey.None, false, false, false)
+
+let private entered = ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false)
+
+let private escaped = ConsoleKeyInfo('\027', ConsoleKey.Escape, false, false, false)
+
+let private answering (board: Keys.Steered) keys =
+    let rec next (standing: Keys.Standing) keys =
+        match keys with
+        | [] -> Error standing.Prompt
+        | key :: rest ->
+            match Keys.answer Keymap.standard key standing with
+            | Keys.Answered(line, standing) -> Ok(line, Keys.path standing)
+            | Keys.Steering standing
+            | Keys.Scrolling(standing, _) -> next standing rest
+
+    next (Keys.standing board []) keys
+
+let private walks =
+    [ [ pressed '1' ]
+      [ pressed '2'; pressed '2' ]
+      [ pressed '2'; pressed '3'; pressed 's'; entered ]
+      [ pressed '3' ]
+      [ pressed 's'; pressed 's'; pressed 's'; pressed 'd' ]
+      [ pressed 'w'; pressed 'a' ]
+      [ pressed 'q' ]
+      [ pressed 'e' ]
+      [ pressed 'r'; entered ]
+      [ pressed 'f' ]
+      [ pressed '2'; escaped; escaped ] ]
+
+let private there board =
+    Carried.write board |> Carried.read |> Option.get
+
+report
+    "rows sent to another machine answer every key there as they do here"
+    (walks |> List.map (answering (rows first)))
+    (walks |> List.map (answering (there (rows first))))
+
+let private pointed: Keys.Steered =
+    { rows first with
+        Shown = true
+        Units = Some "unit"
+        Points =
+            [ { At = 1, 1
+                Line = "at 1"
+                Here = true }
+              { At = 1, 2
+                Line = "at 2"
+                Here = false } ] }
+
+report
+    "and so do the things a board is pointed at, and its next unit"
+    [ Ok("at 2", [ 0 ]); Ok("unit", [ 0 ]); Ok("5", [ 0 ]) ]
+    ([ 'd'; 'f'; '1' ]
+     |> List.map (fun key -> answering (there pointed) [ pressed key ]))
+
+report
+    "text that is no board is a board with no rows"
+    [ true; true; true ]
+    ([ ""; "null"; "{\"Screen\":" ]
+     |> List.map (fun text -> (Carried.read text).IsNone))
+
+let private rich =
+    Playable.byName AtATerminal (Playable.standard steering) steering "rich"
+    |> Result.defaultWith failwith
+
+let private steered console (posts: Post list) =
+    posts
+    |> List.choose (fun post ->
+        match post.Say with
+        | ToPlayer.Steered(text, rows) when post.To = console -> Some(text, rows)
+        | _ -> None)
+
+let private widest (text: string) =
+    Text.RegularExpressions.Regex.Replace(text, "\027\[[0-9;]*m", "").Replace("\r", "").Split '\n'
+    |> Array.map String.length
+    |> Array.max
+
+let private waiting, before =
+    Lobby.opened steering dealt [] |> Lobby.window "one" 40
+
+report "a console says how wide its window is before it sits down, and is answered nothing" [] before
+
+let private alone, waits = waiting |> sits "one" "tok-one" rich
+
+report
+    "while the table fills it is sent the screen that says who is coming, which is no board to steer"
+    (1, 0)
+    (screens "one" waits |> List.length, steered "one" waits |> List.length)
+
+let private both, begins = alone |> sits "two" "tok-two" rich
+
+report
+    "once it is full the console that said is sent its rows with the board, and the one that did not the board alone"
+    ((1, 0), (0, 1))
+    ((steered "one" begins |> List.length, screens "one" begins |> List.length),
+     (steered "two" begins |> List.length, screens "two" begins |> List.length))
+
+report
+    "and that board is drawn no wider than the window"
+    (true, true)
+    (steered "one" begins |> List.forall (fst >> widest >> (fun wide -> wide <= 40)),
+     screens "two" begins |> List.exists (widest >> fun wide -> wide > 40))
+
+report
+    "with the rows of the seat it was drawn for"
+    [ Ok("5", [ 0 ]) ]
+    (steered "one" begins
+     |> List.map (fun (_, rows) -> answering (Carried.read rows |> Option.get) [ pressed '1' ]))
+
+let private widened, redrawn = both |> Lobby.window "one" 60
+
+report
+    "a window made another size is sent a board that fits it, and nobody else is sent anything"
+    ([ "one" ], true)
+    (redrawn |> List.map (fun (post: Post) -> post.To),
+     steered "one" redrawn
+     |> List.forall (fst >> widest >> (fun wide -> wide > 40 && wide <= 60)))
+
+report
+    "a console with nothing to steer by is sent its board with no rows"
+    [ "" ]
+    (let _, posts = Lobby.said "one" "5" widened in steered "one" posts |> List.map snd)
+
+report
+    "drawing it another way and back keeps it to the window"
+    true
+    (let plainly, _ = Lobby.said "one" "view plain" widened
+     let _, posts = Lobby.said "one" "view rich" plainly
+     steered "one" posts |> List.forall (fst >> widest >> (fun wide -> wide <= 60)))
+
+report
+    "and a width nobody has is taken for one somebody might"
+    [ true; true ]
+    [ for said in [ -5; Int32.MaxValue ] ->
+          let _, posts = both |> Lobby.window "one" said
+          steered "one" posts |> List.forall (fun (text, _) -> text <> "") ]
+
 finish ()

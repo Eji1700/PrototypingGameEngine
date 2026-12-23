@@ -22,10 +22,17 @@ type Seat<'Move, 'State, 'Notice> =
 [<NoComparison; NoEquality>]
 type Lobby<'Move, 'State, 'Notice> =
     private
-        { Game: Playable<'Move, 'State, 'Notice>
-          Model: Model<'Move, 'State, 'Notice>
-          Rivals: (PlayerId * Seated<'Move, 'State>) list
-          Seats: Seat<'Move, 'State, 'Notice> list }
+        {
+            Game: Playable<'Move, 'State, 'Notice>
+            Model: Model<'Move, 'State, 'Notice>
+            Rivals: (PlayerId * Seated<'Move, 'State>) list
+            Seats: Seat<'Move, 'State, 'Notice> list
+
+            /// How many columns across each console's window is, for those that have said. Kept by
+            /// console rather than at the seat, because it is said before anybody sits down and is
+            /// about the window rather than about who is playing.
+            Windows: Map<string, int>
+        }
 
 module Lobby =
 
@@ -35,6 +42,7 @@ module Lobby =
         { Game = game
           Model = model
           Rivals = rivals
+          Windows = Map.empty
           Seats =
             Playable.seatsOf game (Model.state model)
             |> List.map (fun player ->
@@ -169,16 +177,47 @@ module Lobby =
         |> seat.View.Waiting
 
     let private screenFor lobby (console, seat) =
-        let text =
+        let say =
             if not (everyoneHere lobby) then
-                waitingAt lobby seat
-            elif stillSeated seat lobby then
-                Playable.board lobby.Game seat.View seat.Margins seat.Player lobby.Model
-            else
-                seat.View.Says "Your seat is no longer at this table."
+                ToPlayer.Screen(waitingAt lobby seat)
+            elif not (stillSeated seat lobby) then
+                ToPlayer.Screen(seat.View.Says "Your seat is no longer at this table.")
+            elif Map.containsKey console lobby.Windows then
+                let drawn = seat.View.Board seat.Margins seat.Player lobby.Model
 
-        { To = console
-          Say = ToPlayer.Screen text }
+                let rows =
+                    lobby.Game.Steering drawn seat.Margins seat.Player lobby.Model
+                    |> Option.map Carried.write
+                    |> Option.defaultValue ""
+
+                ToPlayer.Steered(drawn, rows)
+            else
+                ToPlayer.Screen(Playable.board lobby.Game seat.View seat.Margins seat.Player lobby.Model)
+
+        { To = console; Say = say }
+
+    let private fitting console lobby view =
+        View.within (Map.tryFind console lobby.Windows) view
+
+    /// The narrowest and the widest a window is taken to be. A console says what it likes, and a
+    /// board is laid out at whatever this lets through.
+    let private believed across = across |> max 20 |> min 1000
+
+    /// A console saying how many columns across its window is: before it sits down, so that the first
+    /// board it is drawn fits, and again whenever that changes.
+    let window console across (lobby: Lobby<_, _, _>) =
+        let lobby =
+            { lobby with
+                Windows = Map.add console (believed across) lobby.Windows }
+
+        match seatAt console lobby with
+        | None -> lobby, []
+        | Some(seat, _) ->
+            let seat =
+                { seat with
+                    View = fitting console lobby seat.View }
+
+            withSeat seat lobby, [ screenFor lobby (console, seat) ]
 
     let private drawAll lobby =
         consoles lobby |> List.map (screenFor lobby)
@@ -238,6 +277,7 @@ module Lobby =
 
         let sit seat token lobby =
             let begins = not (everyoneHere lobby)
+            let view = fitting console lobby view
 
             let lobby =
                 lobby
@@ -275,7 +315,11 @@ module Lobby =
                 | Some seat -> sit seat offered lobby
                 | None -> lobby, just console (ToPlayer.TurnedAway "Every seat at this table is taken.")
 
-    let left console lobby =
+    let left console (lobby: Lobby<_, _, _>) =
+        let lobby =
+            { lobby with
+                Windows = Map.remove console lobby.Windows }
+
         match seatAt console lobby with
         | None -> lobby, []
         | Some(seat, token) ->
@@ -361,7 +405,10 @@ module Lobby =
                     Hushed = wanted |> Option.defaultValue (not seat.Hushed) }
         | Ok(Looking name) ->
             match Playable.byName seat.View.Shown seat.View.Palette lobby.Game name with
-            | Ok view -> mine { seat with View = view }
+            | Ok view ->
+                mine
+                    { seat with
+                        View = fitting console lobby view }
             | Error problem -> told problem
         | Ok(Asking question) -> lobby, just console (ToPlayer.Told(seat.View.Answer seat.Player question lobby.Model))
         | Ok Recount -> lobby, just console (ToPlayer.Told(seat.View.History seat.Player lobby.Model))

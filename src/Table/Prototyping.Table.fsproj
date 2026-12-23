@@ -22,6 +22,7 @@
     <Compile Include="Parts/Settings.fs" />
     <Compile Include="Parts/Reach.fs" />
     <Compile Include="Parts/Keys.fs" />
+    <Compile Include="Parts/Carried.fs" />
     <Compile Include="Parts/Commands.fs" />
     <Compile Include="Parts/View.fs" />
     <Compile Include="Parts/Seating.fs" />

@@ -781,11 +781,30 @@ module Readers =
         let paint = Tint.painter scenes.Marking
         let markup = Tint.markup scenes.Marking
 
-        fun palette ->
-            // Asked of the window at every drawing, because a window can be made another size.
+        /// `across` is the window it is read in, where that is somewhere else and has said how wide
+        /// it is. Otherwise it is this one, asked at every drawing because it can be made another size.
+        let rec rich across palette =
             let inPanels scene =
-                Panels.fitted markup scenes.Width (Screens.within scenes.Width) palette scene
+                let room =
+                    match across with
+                    | Some across -> min across scenes.Width
+                    | None -> Screens.within scenes.Width
 
+                Panels.fitted markup scenes.Width room palette scene
+
+            { Name = "rich"
+              Describe = "panels, walls and colour, for a terminal that can show them"
+              Shown = AtATerminal
+              Palette = palette
+              Board = fun margins seat model -> inPanels (scenes.Board margins seat model)
+              History = fun seat model -> inPanels (scenes.History seat model)
+              Answer = fun seat asked model -> inPanels (scenes.Answer seat asked model)
+              Rules = inPanels scenes.Rules
+              Says = paint palette
+              Waiting = fun seats -> inPanels (scenes.Waiting seats)
+              Within = Some(fun across -> rich (Some across) palette) }
+
+        fun palette ->
             [ { Name = "plain"
                 Describe = "plain text, and nothing this terminal has to understand"
                 Shown = AtATerminal
@@ -795,18 +814,10 @@ module Readers =
                 Answer = fun seat asked model -> Plain.screen (scenes.Answer seat asked model)
                 Rules = Plain.screen scenes.Rules
                 Says = id
-                Waiting = fun seats -> Plain.screen (scenes.Waiting seats) }
+                Waiting = fun seats -> Plain.screen (scenes.Waiting seats)
+                Within = None }
 
-              { Name = "rich"
-                Describe = "panels, walls and colour, for a terminal that can show them"
-                Shown = AtATerminal
-                Palette = palette
-                Board = fun margins seat model -> inPanels (scenes.Board margins seat model)
-                History = fun seat model -> inPanels (scenes.History seat model)
-                Answer = fun seat asked model -> inPanels (scenes.Answer seat asked model)
-                Rules = inPanels scenes.Rules
-                Says = paint palette
-                Waiting = fun seats -> inPanels (scenes.Waiting seats) }
+              rich None palette
 
               { Name = "html"
                 Describe = "a page, for a player reading in a browser"
@@ -817,4 +828,5 @@ module Readers =
                 Answer = fun seat asked model -> Pages.aside (scenes.Answer seat asked model)
                 Rules = Pages.aside scenes.Rules
                 Says = Page.says
-                Waiting = fun seats -> Pages.screen (scenes.Waiting seats) } ]
+                Waiting = fun seats -> Pages.screen (scenes.Waiting seats)
+                Within = None } ]

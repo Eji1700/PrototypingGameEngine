@@ -10,6 +10,9 @@ type Table =
 
     abstract Said: console: string * line: string -> Post list
 
+    /// How many columns across the console's window is.
+    abstract Window: console: string * across: int -> Post list
+
     abstract Left: console: string -> Post list
 
     /// Beat once, and say when the next is due - or that none ever is, at a game with no clock.
@@ -58,6 +61,9 @@ type Held<'Move, 'State, 'Notice>(opening: Lobby<'Move, 'State, 'Notice>, keep: 
             this.Change(Lobby.join console offered resuming (Arriving.viewed shown (Lobby.game lobby) view palette))
 
         member this.Said(console, line) = this.Change(Lobby.said console line)
+
+        member this.Window(console, across) =
+            this.Change(Lobby.window console across)
 
         member this.Left console = this.Change(Lobby.left console)
 
