@@ -1184,6 +1184,68 @@ report
 
 report "and a board that fits is not scrolled at all" [ "one"; "two" ] (Screens.fitting 24 8 plainly 5 [ "one"; "two" ])
 
+// A list is cut the same way when it is too tall for the window by itself, and then what decides how
+// far down it is drawn is the mark: a marked row out of sight is a list somebody walks blind.
+let private long: Keys.Screen =
+    { Title = "Long"
+      Prose = [ for at in 1..6 -> $"prose {at}" ]
+      Rows = [ for at in 0..19 -> Keys.sends (Keys.nth at) $"thing {at}" "what it is" "one" ]
+      Note = [ "note 1"; "note 2" ]
+      Backs = None }
+
+/// The list as it is drawn in a window with `room` lines left for it, the row at `at` marked.
+let private walkedTo room at =
+    let lines, marked = Keys.laid 80 (Some at) long
+    Screens.fitting room 0 plainly (Screens.following room 0 (List.length lines) marked.Value) lines
+
+let private showsRow at drawn =
+    drawn
+    |> List.exists (fun (line: string) -> line.Contains "->" && line.Contains $"thing {at} ")
+
+report
+    "a list taller than the window opens at its head, which is as far up as the marked row allows"
+    ("=== Long ===", "  ... 23 more lines below", 12)
+    (let drawn = walkedTo 12 0 in drawn[1], List.last drawn, List.length drawn)
+
+report
+    "and wherever the mark is walked its row is in sight, in a window of any height"
+    []
+    [ for room in 3..40 do
+          for at in 0..19 do
+              if not (walkedTo room at |> showsRow at) then yield room, at ]
+
+report
+    "and never draws more than there is room for"
+    []
+    [ for room in 3..40 do
+          for at in 0..19 do
+              if List.length (walkedTo room at) > room then yield room, at ]
+
+report
+    "and has the two rows after it in sight as well"
+    true
+    (walkedTo 12 10 |> List.exists (fun line -> line.Contains "thing 12"))
+
+report
+    "and at the last row shows the note under it"
+    (true, "  note 2")
+    (let drawn = walkedTo 12 19
+
+     showsRow 19 drawn, drawn |> List.filter (fun line -> line <> "") |> List.last)
+
+report
+    "the marked row of a list in columns is the line it is drawn on"
+    [ for at in 0..11 -> true ]
+    (let screen =
+        { long with
+            Rows = [ for at in 0..11 -> Keys.sends None $"thing {at} " "" "one" ] }
+
+     [ for at in 0..11 do
+           let lines, marked = Keys.laid 80 (Some at) screen
+           yield lines[fst marked.Value].Contains "->" ])
+
+report "and a list with nothing marked has no line to keep in sight" None (Keys.laid 80 None long |> snd)
+
 report
     "backing out of a list opened by mistake comes back to the one it was opened from"
     (Some "quit")

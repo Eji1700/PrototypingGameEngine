@@ -17,6 +17,21 @@ type Drawn =
         Down: int
     }
 
+/// How far down a list too tall for the window is drawn.
+type private Reading =
+    /// Nothing has been pressed since it came up.
+    | Arrived
+
+    /// The mark was the last thing moved, so the list is wherever the mark is.
+    | Following
+
+    /// It was scrolled, and stays where it was put until the mark moves.
+    | Scrolled of int
+
+/// How far down the window is, in the board and in the list under it. Two, because opening a list
+/// and shutting it again gives back the board as it was left.
+type private Held = { Board: int; List: Reading }
+
 module Screens =
 
     let nothing =
@@ -212,10 +227,10 @@ module Screens =
 
     /// A body trimmed to what is left after everything that must be drawn, `scrolled` lines down.
     ///
-    /// The rows, the note and the prompt are how somebody gets off a screen, so they are never what
-    /// gets cut; a board is the part that is as long as it likes. What is cut says so, at whichever
-    /// end it is cut, because a board that quietly stopped early would be a board somebody read the
-    /// wrong answer off.
+    /// The rows, the note and the prompt are how somebody gets off a screen, so a board is cut
+    /// before they are: it is the part that is as long as it likes. Only a list that would not fit
+    /// with no board at all is cut itself. What is cut says so, at whichever end it is cut, because
+    /// a board that quietly stopped early would be a board somebody read the wrong answer off.
     let fitting room rest (says: string -> string) scrolled (body: string list) =
         match reach room rest (List.length body) scrolled with
         | None -> body
@@ -233,6 +248,22 @@ module Screens =
             @ kept
             @ [ if below then
                     says $"  ... {List.length body - scrolled - shown} more lines below" ]
+
+    /// How many lines past the marked row are kept in sight, so that somebody walking down a list
+    /// sees where they are going.
+    [<Literal>]
+    let private Ahead = 2
+
+    /// How far down to draw a list of `length` lines whose marked row is on the lines `first` to
+    /// `last`: the least that has the row in sight. It is worked out from the mark alone, so a list
+    /// that is drawn afresh because a row on it was ticked comes back exactly where it was.
+    let following room rest length (first, last) =
+        let spare = room - rest
+
+        // From its head a cut body shows one line fewer than there is room for, and from anywhere
+        // further down two, there being a line to say what is above it as well. A row in sight from
+        // the head is left there with nothing past it, rather than lose the title for the sake of it.
+        if last <= spare - 2 then 0 else min first (min (length - 1) (last + Ahead) - spare + 3)
 
     /// A screen to steer by its keys - unless input is coming from somewhere that has no keys to
     /// press, in which case the screen is printed once and a line is read.
@@ -252,17 +283,21 @@ module Screens =
         let folded text =
             lines text |> List.collect (Scene.foldedBy seen (across ()))
 
-        // Answers with the frame, how far down the board it was drawn and how far a page goes, both
-        // nought for a board that fits: only the frame knows the room, and the scroll is kept as
-        // drawn so that a press past either end is not one more to press back.
-        let frame above standing index scrolled =
+        // Answers with the frame, how far down it was drawn, and what a scroll makes of that: only
+        // the frame knows the room and which of the two it cut, and the scroll is kept as drawn so
+        // that a press past either end is not one more to press back.
+        let frame above standing index held =
             let showing, _ = Keys.facing standing
 
-            let tail said cut =
-                [ if not (board.Shown && List.length standing.Stack = 1) then
-                      yield! lines (says (Keys.draw (across ()) index showing))
+            let list, marked =
+                if board.Shown && List.length standing.Stack = 1 then
+                    [], None
+                else
+                    let list, marked = Keys.laid (across ()) index showing
+                    lines (says (String.concat "\n" list)), marked
 
-                  yield! said
+            let tail above cut =
+                [ yield! above
 
                   // Whose the keyboard is, said where somebody is about to press a key. A mode with
                   // no sign of itself is a mode people press keys into and wonder at.
@@ -277,19 +312,53 @@ module Screens =
 
             let room = room ()
 
+            let said = if said = "" then [] else lines (says (String.concat "\n" (folded said)))
+
+            let left under = room - List.length (tail under false)
+
             // What was last said goes under the board, unless that leaves none of the board to go
             // under: then it is read where the board was, scrolled as a board is, until the next
             // line answered puts the board back.
-            let body, tail =
-                let said = if said = "" then [] else lines (says (String.concat "\n" (folded said)))
+            //
+            // A list too tall for the window even with no board over it is scrolled in the board's
+            // place, with what was said under it, or over it where that is most of a window itself.
+            // One with no keys to scroll it is printed whole instead.
+            //
+            // The last of the three is the lines of the body the mark is on, for a list.
+            let body, tail, listed =
+                let overflows =
+                    if above = "" then left (list @ said) < 0
+                    elif said = [] then left list < 0
+                    else left list < Worth && left (list @ said) < 0
 
-                if above <> "" && room - List.length (tail said false) < Worth then
-                    said, tail []
+                if list <> [] && overflows && steering () then
+                    if left said >= room / 2 then
+                        list, tail said, Some marked
+                    else
+                        let over = List.length said
+
+                        said @ list,
+                        tail [],
+                        Some(
+                            match held.List with
+                            | Arrived -> None
+                            | _ -> marked |> Option.map (fun (first, last) -> first + over, last + over)
+                        )
+                elif above <> "" && left (list @ said) < Worth then
+                    said, tail list, None
                 else
-                    (if above = "" then [] else folded above), tail said
+                    (if above = "" then [] else folded above), tail (list @ said), None
 
             let reaching tail =
-                reach room (List.length tail) (List.length body) scrolled
+                let rest, length = List.length tail, List.length body
+
+                let scrolled =
+                    match listed, held.List with
+                    | None, _ -> held.Board
+                    | Some _, Scrolled scrolled -> scrolled
+                    | Some marked, _ -> marked |> Option.map (following room rest length) |> Option.defaultValue 0
+
+                reach room rest length scrolled
 
             // Naming the scroll keys may take the hint a line more, which is a line less of the
             // board, so a board that is cut is measured again under the hint that says so.
@@ -302,12 +371,34 @@ module Screens =
                     let named = tail true
                     named, reaching named
 
+            let scrolled, page =
+                match reached with
+                | Some(scrolled, _, page) -> scrolled, page
+                | None -> 0, 0
+
             let text =
                 String.concat System.Environment.NewLine (fitting room (List.length tail) says scrolled body @ tail)
 
-            match reached with
-            | Some(scrolled, _, page) -> text, scrolled, page
-            | None -> text, 0, 0
+            let put scrolled =
+                match listed with
+                | Some _ -> { held with List = Scrolled scrolled }
+                | None -> { held with Board = scrolled }
+
+            let turned scroll =
+                put (
+                    match scroll with
+                    | Keys.Windowful by -> scrolled + by * page
+                    | Keys.Head -> 0
+                    | Keys.Foot -> System.Int32.MaxValue
+                )
+
+            let held =
+                match listed, held.List with
+                | Some _, (Arrived | Following) -> held
+                | _ when List.isEmpty body -> held
+                | _ -> put scrolled
+
+            text, held, turned
 
         // The board, and the size of the window it was drawn to. The size is read first, so a window
         // that changes under the drawing is drawn again rather than missed.
@@ -315,12 +406,14 @@ module Screens =
             let size = size ()
             size, above ()
 
+        let top = { Board = 0; List = Arrived }
+
         // The scroll is held here and nowhere else: whatever answers a line is drawn afresh, and may
         // be another page, so it is read from its head again.
-        let rec steer drawn board standing scrolled =
+        let rec steer drawn board standing held =
             let was, above = board
             let _, index = Keys.facing standing
-            let text, scrolled, page = frame above standing (Some index) scrolled
+            let text, held, turned = frame above standing (Some index) held
 
             // Drawn over rather than cleared and written again. Clearing first and then writing more
             // lines than the window holds is what made a tall screen arrive in pieces: the terminal
@@ -332,23 +425,23 @@ module Screens =
             // between the measuring and the drawing, and then what is on it is no size anybody knows.
             | None ->
                 cleared ()
-                steer nothing (sized ()) standing scrolled
+                steer nothing (sized ()) standing held
             | Some key ->
 
             match Keys.answer (lettering ()) key standing with
-            | Keys.Steering next -> steer drawn board next scrolled
-            | Keys.Scrolling(next, Keys.Windowful by) -> steer drawn board next (scrolled + by * page)
-            | Keys.Scrolling(next, Keys.Head) -> steer drawn board next 0
-            | Keys.Scrolling(next, Keys.Foot) -> steer drawn board next System.Int32.MaxValue
+            | Keys.Steering next when Keys.path next <> Keys.path standing ->
+                steer drawn board next { held with List = Following }
+            | Keys.Steering next -> steer drawn board next held
+            | Keys.Scrolling(next, scroll) -> steer drawn board next (turned scroll)
             | Keys.Answered(line, standing) -> Some line, Keys.path standing
 
         if steering () then
             // Cleared once, and drawn over from then on. The first frame has whatever was on the
             // terminal before it under it; every frame after is written over the last.
             cleared ()
-            steer nothing (sized ()) (Keys.standing board at) 0
+            steer nothing (sized ()) (Keys.standing board at) top
         else
-            let text, _, _ = frame (above ()) (Keys.standing board at) None 0
+            let text, _, _ = frame (above ()) (Keys.standing board at) None top
             printf "%s" text
 
             match System.Console.ReadLine() with
@@ -358,3 +451,19 @@ module Screens =
     /// The same, for a screen that is the whole of what is on the terminal - which is every menu.
     let asking says said screen at =
         askingOver says said (fun () -> "") (Keys.steered screen) at
+
+    /// Something already drawn that is only there to be read, as long as it likes, until whoever is
+    /// reading goes back. With no keys to scroll it by, it is printed whole and there is nothing to
+    /// go back from.
+    let reading title text =
+        if steering () then
+            let screen: Keys.Screen =
+                { Title = title
+                  Prose = []
+                  Rows = [ Keys.sends (Some '0') "Back" "" "back" ]
+                  Note = []
+                  Backs = Some "back" }
+
+            askingOver id "" (fun () -> text) (Keys.steered screen) [] |> ignore
+        else
+            printfn "%s" text

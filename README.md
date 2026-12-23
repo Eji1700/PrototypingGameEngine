@@ -135,8 +135,9 @@ backs out, and `0` is the way out of a settings page. The space bar is the one w
 and from then on every key is a letter until the line is sent. A board too tall for the window says
 how many of its lines are out of sight above and below, and `i` and `k` — as they come — scroll it
 up and down a windowful at a time, as Page Up and Page Down do, while Home and End go to its head
-and foot. `refresh`, typed at a board, wipes the window and draws it again, for a window resized
-under a board that is drawn over itself.
+and foot. A list too tall for the window with no board over it scrolls the same way, and moving the
+mark brings the marked row back into sight. `refresh`, typed at a board, wipes the window and draws
+it again, for a window resized under a board that is drawn over itself.
 
 Every row stands for a line that could have been typed, so the two are one grammar. `New game`
 asks how many, then lists the seats:

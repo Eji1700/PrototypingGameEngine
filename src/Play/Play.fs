@@ -619,8 +619,7 @@ let rec private welcome settled behind at said =
     | Ok Menu.Backing -> if behind then Back else again ()
     | Ok Menu.Leave -> Done 0
     | Ok Menu.Rules ->
-        printfn "%s" view.Rules
-        Screens.held ()
+        Screens.reading "Rules" view.Rules
         again ()
     | Ok(Menu.Looking chosen) -> welcome { settled with View = chosen } behind at ""
     | Ok Menu.Options -> welcome (settling settled [] "") behind at ""

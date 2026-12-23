@@ -120,7 +120,11 @@ module Keys =
     /// The rows go down a column and then down the next, never across, so that walking off the foot
     /// of one column arrives at the head of the following one - which is what up and down do, and
     /// there is nothing that walks sideways between them.
-    let draw room at (screen: Screen) =
+    ///
+    /// It is answered as its lines and which of them, first and last, the marked row is on, for a
+    /// window too short for all of them to be scrolled to it. The last row's go on to the end: the
+    /// note is under it, and there is no row further down to walk to for the sake of reading it.
+    let laid room at (screen: Screen) =
         let column =
             match screen.Rows |> List.map (fun row -> String.length row.Says) with
             | [] -> 0
@@ -144,9 +148,11 @@ module Keys =
         // two more, and the name padded out.
         let wide = column + 7
 
-        let laid =
+        // The rows as they are drawn, a list of lines for each one down, and which of those the
+        // marked one is on.
+        let rows, down =
             match columns room screen wide with
-            | 1 -> screen.Rows |> List.mapi row |> List.concat
+            | 1 -> screen.Rows |> List.mapi row, at
             | across ->
                 let deep = (List.length screen.Rows + across - 1) / across
 
@@ -158,7 +164,8 @@ module Keys =
                             | Some here -> yield (named index here).TrimEnd().PadRight wide
                             | None -> () ]
                       |> String.concat (String.replicate Gutter " ")
-                      |> fun line -> line.TrimEnd() ]
+                      |> fun line -> [ line.TrimEnd() ] ],
+                at |> Option.map (fun at -> at % deep)
 
         let indented lines =
             match lines with
@@ -168,13 +175,24 @@ module Keys =
                  |> List.collect (fun line -> Scene.folded room (("  " + (line: string)).TrimEnd())))
                 @ [ "" ]
 
-        String.concat
-            Environment.NewLine
-            ([ ""; $"=== {screen.Title} ==="; "" ]
-             @ indented screen.Prose
-             @ laid
-             @ [ "" ]
-             @ indented screen.Note)
+        let head = [ ""; $"=== {screen.Title} ==="; "" ] @ indented screen.Prose
+        let lines = head @ List.concat rows @ [ "" ] @ indented screen.Note
+
+        let marked =
+            match down with
+            | Some down when down < List.length rows ->
+                let first = List.length head + List.sumBy List.length (List.truncate down rows)
+
+                if down = List.length rows - 1 then
+                    Some(first, List.length lines - 1)
+                else
+                    Some(first, first + List.length rows[down] - 1)
+            | _ -> None
+
+        lines, marked
+
+    let draw room at screen =
+        laid room at screen |> fst |> String.concat Environment.NewLine
 
     /// A screen as it is steered: the outermost one, and what turning the page and sealing the turn
     /// send. Those two are facts about the whole board rather than about any one list on it, which
