@@ -215,9 +215,22 @@ module Scene =
 
     let paragraph room text = wrap room text |> String.concat "\n"
 
+    /// A word as it is, or in as many pieces as it takes to fit a width. Each is the longest there is
+    /// room for, so a colour that begins or ends at the edge is kept whole with the piece before it.
+    let rec private broken measured room (word: string) =
+        if measured word <= room then
+            [ word ]
+        else
+            let fits =
+                [ 1 .. word.Length ]
+                |> List.findBack (fun length -> length = 1 || measured (word.Substring(0, length)) <= room)
+
+            word.Substring(0, fits) :: broken measured room (word.Substring fits)
+
     /// A line as it is, or as the lines it takes to fit a width, each set in as far as it was. A
-    /// word longer than the width is left whole. `measured` is how wide a piece of it comes to, for
-    /// a line with colours in it.
+    /// word longer than the width is broken at it: left whole, the edge of a box runs past the window,
+    /// and the terminal takes a line for the rest of it that nothing counted and nothing draws over.
+    /// `measured` is how wide a piece of it comes to, for a line with colours in it.
     let foldedBy measured room (line: string) =
         if measured line <= room then
             [ line ]
@@ -225,7 +238,12 @@ module Scene =
             let words = line.TrimStart ' '
             let inset = min (line.Length - words.Length) (room / 2)
 
-            wrapping measured (room - inset) words
+            // Every piece but the last of a word is as wide as there is room for, so wrapping never puts
+            // two of them back together with a space.
+            words.Split ' '
+            |> Seq.collect (broken measured (room - inset))
+            |> String.concat " "
+            |> wrapping measured (room - inset)
             |> List.map (fun piece -> String.replicate inset " " + piece)
 
     let folded room line = foldedBy String.length room line

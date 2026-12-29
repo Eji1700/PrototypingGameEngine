@@ -1785,6 +1785,21 @@ report
      |> Array.filter (fun line -> line <> "" && not (line.StartsWith "="))
      |> List.ofArray)
 
+// The edge of a box is one word with no space in it. Left whole it ran past a window made narrower, and
+// what the terminal wrapped of it stayed there under the next screen.
+report
+    "a word longer than the window is broken at its edge, and nothing of it is lost"
+    [ "  ab"; "  ----------"; "  ---- cd" ]
+    (Scene.folded 12 ("  ab " + String.replicate 14 "-" + " cd"))
+
+report
+    "and one with colours in it is broken by what is seen of it, and never inside a colour"
+    [ "\027[31m-----\027[0m\027[32m"; "---\027[0m" ]
+    (Scene.foldedBy
+        (fun line -> Text.RegularExpressions.Regex.Replace(line, "\027\[[0-9;]*m", "").Length)
+        5
+        "\027[31m-----\027[0m\027[32m---\027[0m")
+
 // --- a screen of bare names, drawn in columns ---------------------------------------------------
 
 /// The most rows any one line of a drawn screen carries.
